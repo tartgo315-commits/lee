@@ -31,7 +31,7 @@
 
 
 <script>
-tailwind.config={
+if(window.tailwind)window.tailwind.config={
   darkMode:'class',
   theme:{
     extend:{
@@ -153,6 +153,8 @@ input[type=text],input[type=number],input[type=date],select,textarea{font-size:v
 .fx-chip-pair{color:var(--text-3);font-weight:400;font-size:var(--fs-fx-lbl);opacity:.6;letter-spacing:.02em}
 .fx-chip-rate{font-family:var(--mono);color:var(--text-1);font-weight:600;font-size:var(--fs-fx-val);font-variant-numeric:tabular-nums}
 .fx-chip[role="button"]{cursor:pointer}
+#topbar-btc.btc-warning .fx-chip-pair{color:var(--red);opacity:1}
+#topbar-btc.btc-warning .fx-chip-rate{opacity:.65}
 .topbar-ai{display:inline-flex;align-items:center;gap:8px;flex:0 1 auto;min-width:0;max-width:min(420px,36vw);margin-left:6px;padding:5px 12px;border-radius:8px;border:1px solid rgba(16,185,129,.18);background:rgba(16,185,129,.04);cursor:pointer;transition:all var(--ease-lux);text-align:left;line-height:1.2}
 .topbar-ai:hover{border-color:var(--card-hover-border);background:rgba(16,185,129,.07);transform:translateY(-1px)}
 .topbar-ai-lbl{font-size:10px;font-weight:600;letter-spacing:.12em;text-transform:uppercase;color:var(--up);opacity:.85;flex-shrink:0}
@@ -2613,6 +2615,8 @@ const QUOTE_AUTO_MAX_JUMP_PCT=0.03;
 let finnhubWs=null,finnhubReconnectTimer=null,finnhubCloseIntent=false,finnhubSaveTimer=null,finnhubAggTimer=null,finnhubQuotePollTimer=null;
 function applyFxRatesIfStable(fx,force){
   if(!fx||!(fx.USD>0)||!(fx.AUD>0))return false;
+  const last=Date.parse(D.fxMeta?.quoteAt),incoming=Date.parse(fx._meta?.quoteAt);
+  if(Number.isFinite(last)&&last<=Date.now()+120000&&incoming<last)return false;
   const pu=FX_RATES.USD_TO_CNY,pa=FX_RATES.AUD_TO_CNY;
   const valuationBefore=typeof valuationRefreshCapture==='function'?valuationRefreshCapture():null;
   if(!force&&!fx._meta?.live){
@@ -2635,19 +2639,6 @@ function commitLiveQuotePrice(prev,next,force){
   }
   return true;
 }
-/** 基金：正式单位净值优先；只有正式净值尚未公布时，才使用盘中估算值。 */
-function pickStableFundNav(gsz,dwjz,prev){
-  const o=dwjz>0&&isFinite(dwjz)?dwjz:0;
-  const e=gsz>0&&isFinite(gsz)?gsz:0;
-  const p=parseFloat(prev)||0;
-  if(o>0&&e>0)return o;
-  if(o>0)return o;
-  if(e>0){
-    if(p>0&&Math.abs(e-p)/p>QUOTE_AUTO_MAX_JUMP_PCT)return p;
-    return e;
-  }
-  return p>0?p:0;
-}
 let __ovLiveDirty=false,__ovLiveFlushTimer=null;
 /** 行情微调时更新顶部、持仓数据与趋势，保留筛选控件和图表实例 */
 function patchOverviewLive(){
@@ -2659,7 +2650,7 @@ function patchOverviewLive(){
   const e2=document.getElementById('ov-usd-sub');if(e2)e2.textContent='1 USD = ¥'+FX_RATES.USD_TO_CNY;
   const e3=document.getElementById('ov-aud');if(e3)e3.textContent=fc(aud,'AUD');
   const e4=document.getElementById('ov-aud-sub');if(e4)e4.textContent='1 AUD = ¥'+FX_RATES.AUD_TO_CNY;
-  if(D.btcQuote?.usd>0){const hb=document.getElementById('ov-hero-btc');if(hb)hb.textContent=formatBtcUsd(D.btcQuote.usd);}
+  if(document.getElementById('ov-hero-btc'))renderBtcTicker();
   const missingGoldPrice=D.products.some(p=>p.type==='gold'&&!(p.goldPrice>0));
   const warnEl=document.getElementById('gold-price-warn');
   if(warnEl)warnEl.style.display=missingGoldPrice?'block':'none';
@@ -3558,10 +3549,10 @@ function renderSidebar(){
   fxParts.push(`<div class="fx-chip" title="1 澳元 = ${audUsd} 美元${D.fxMeta?.quoteAt?' · 行情时间 '+D.fxMeta.quoteAt:D.fxMeta?.source?' · '+D.fxMeta.source:''}"><span class="fx-chip-pair">AUD/USD</span><span class="fx-chip-rate">${audUsd}</span></div>`);
   fxParts.push(`<div class="fx-chip" id="gold-price-chip" role="button" tabindex="0" title="建行黄金积存赎回价 · 点击刷新" onclick="refreshGoldChip()" style="cursor:pointer"><span class="fx-chip-pair">Au/g</span><span class="fx-chip-rate" id="fc-gold">—</span></div>`);
   fxParts.push('<div class="fx-chip" id="td-expiry-chip" style="display:none" aria-live="polite"><span class="fx-chip-pair">近到期</span><span class="fx-chip-rate" id="fc-td-expiry">—</span></div>');
-  fxParts.push('<div class="fx-chip" id="topbar-btc" title="Bitcoin · 点击刷新" onclick="refreshBtcPrice()" role="button" tabindex="0"><span class="fx-chip-pair">BTC/USD</span><span class="fx-chip-rate" id="btc-price-usd">—</span><span id="btc-price-cny" hidden></span><span id="btc-change" hidden></span></div>');
+  fxParts.push('<div class="fx-chip" id="topbar-btc" title="Bitcoin · 点击刷新" onclick="refreshBtcPrice(true)" role="button" tabindex="0"><span class="fx-chip-pair">BTC/USD</span><span class="fx-chip-rate" id="btc-price-usd">—</span><span id="btc-price-cny" hidden></span><span id="btc-change" hidden></span></div>');
   document.getElementById('fx-strip').innerHTML=fxParts.join('');
   updateGoldChip();
-  updateBtcTicker(D.btcQuote||null);
+  renderBtcTicker();
   updateTdExpiryChip();
   updateGoalBar();
   try{updateTopbarAiSummary();}catch(e){}
@@ -3746,7 +3737,7 @@ function formatProductLineForAi(p){
   if(p.type==='fund_cn'){
     const cur=p.fundCurrency||'CNY',sh=p.fundShares||0,fp=p.fundPrice||0,fcost=p.fundCost||0,mkt=sh*fp;
     const pct=fcost>0&&fp?((fp-fcost)/fcost*100):null;
-    return `${p.account||'—'} · ${p.name||p.fundCode||'基金'} · 代码 ${p.fundCode||'—'} · ${fmt(sh,4)}份 · 成本 ${fc(fcost,cur,4)} · 净值 ${fc(fp,cur,4)} · 市值 ${fc(mkt,cur,2)} · 盈亏 ${pct!=null?pct.toFixed(2)+'%':'—'}${note}`;
+    return `${p.account||'—'} · ${p.name||p.fundCode||'基金'} · 代码 ${p.fundCode||'—'} · ${fmt(sh,4)}份 · 成本 ${fc(fcost,cur,4)} · ${fundNavLabel(p)} ${fc(fp,cur,4)} · 市值 ${fc(mkt,cur,2)} · 盈亏 ${pct!=null?pct.toFixed(2)+'%':'—'}${note}`;
   }
   if(p.type==='term_deposit'){
     const cur=p.tdCur||p.currency||'AUD',acc=tdAccruedVsOrig(p),cv=tdCurVal(p),dl=tdDaysLeft(p);
@@ -3774,10 +3765,10 @@ function buildFullPortfolioText(){
     goalAmt>0?`财富目标：${fc(goalAmt,'CNY',0)} · 进度 ${goalPct!=null?goalPct.toFixed(1)+'%':'—'}`:'财富目标：未设定',
   ];
   const btc=D.btcQuote;
-  if(btc?.usd>0){
+  if(freshBtcQuote(btc)){
     const ch=btc.change24hPct!=null&&isFinite(btc.change24hPct)?(btc.change24hPct>=0?'+':'')+btc.change24hPct.toFixed(2)+'%':'—';
-    lines.push(`BTC 行情：$${fmt(btc.usd,2)} · 24h ${ch}${btc.updatedAt?' · 更新 '+new Date(btc.updatedAt).toLocaleString('zh-CN'):''}`);
-  }else lines.push('BTC 行情：暂无（未刷新）');
+    lines.push(`BTC/USD：$${fmt(btc.usd,2)} · 24h ${ch} · ${BTC_SOURCES[btc.source]} · ${btcTime(btc)} 北京时间`);
+  }else lines.push('BTC 行情：暂无有效美元报价');
   const accounts=[...new Set((D.products||[]).map(p=>`${p.region}/${p.account||'未分类'}`))];
   lines.push('','【持仓明细（含账户名、精确数量与金额）】');
   if(!(D.products||[]).length)lines.push('无持仓');
@@ -5060,7 +5051,7 @@ function renderOverview(){
   document.getElementById('ov-aud').textContent=fc(aud,'AUD');
   document.getElementById('ov-aud-sub').textContent='1 AUD = ¥'+FX_RATES.AUD_TO_CNY;
   const subEl=document.getElementById('ov-cny-sub');if(subEl)subEl.textContent=D.products.length+' 个资产项目';
-  if(D.btcQuote?.usd>0){const hb=document.getElementById('ov-hero-btc');if(hb)hb.textContent=formatBtcUsd(D.btcQuote.usd);}
+  if(document.getElementById('ov-hero-btc'))renderBtcTicker();
 
   const regionContainer=document.getElementById('ov-regions');
   if(regionContainer)renderOverviewHoldings();
@@ -5367,8 +5358,8 @@ function buildProductRow(p,region,primaryCur,accountTotalCNY){
   } else if(p.type==='fund_cn'){
     const cur=p.fundCurrency||'CNY';
     const price=valuation.price??p.fundPrice??0,shares=p.fundShares||0,cost=p.fundCost||0;
-    const mkt=shares*price,pnl=mkt-shares*cost,pct=cost>0?pnl/(shares*cost)*100:0;
-    nameCell=`<div><div class="pr-name">${p.name||p.fundCode||'—'}</div><div class="pr-sub">${p.fundCode?p.fundCode+' · ':''}${fmt(shares,4)} 份 · 成本 ${fc(cost,cur,4)}</div></div>`;
+    const mkt=shares*price,pnl=mkt-shares*cost,pct=shares*cost>0?pnl/(shares*cost)*100:0;
+    nameCell=`<div><div class="pr-name">${p.name||p.fundCode||'—'}</div><div class="pr-sub">${p.fundCode?p.fundCode+' · ':''}${fmt(shares,4)} 份 · 成本 ${fc(cost,cur,4)}</div>${price?'<div class="pr-sub">'+escOvHtml(fundNavLabel(p)+' '+fmt(price,4))+'</div>':''}</div>`;
     amtCell=price?`<div class="pr-amt primary">${fc(mkt,cur,2)}</div>`:`<div class="pr-amt muted">待更新净值</div>`;
     pnlCell=price?`<div class="pr-pnl ${pnl>=0?'pos':'neg'}">${pnl>=0?'+':''}${fc(pnl,cur,2)}<br>${(pnl>=0?'+':'')+pct.toFixed(2)}%</div>`:`<div class="pr-pnl neu">—</div>`;
   } else if(p.type==='term_deposit'){
@@ -5519,85 +5510,89 @@ async function fetchGoldPriceViaApi(){
   return 0;
 }
 
-async function fetchBtcPriceViaApi(){
-  if(location.protocol==='file:')return null;
-  try{
-    const r=await fetch(location.origin+'/api/btc-price',{cache:'no-store'});
-    if(!r.ok)return null;
-    const d=await r.json();
-    if(d?.usd>0)return d;
-  }catch(e){}
-  return null;
-}
+const BTC_SOURCES={bitstamp:'Bitstamp',coinbase:'Coinbase',coingecko:'CoinGecko'};
+let btcRequest=null,btcFailed=false,btcAutoRefreshTimer=null;
 
-async function fetchBtcPriceBinanceDirect(){
-  try{
-    const r=await fetch('https://api.binance.com/api/v3/ticker/24hr?symbol=BTCUSDT');
-    if(!r.ok)return null;
-    const d=await r.json();
-    const usd=parseFloat(d.lastPrice);
-    const change24hPct=parseFloat(d.priceChangePercent);
-    if(usd>1000)return{usd,change24hPct:Number.isFinite(change24hPct)?change24hPct:null,source:'binance'};
-  }catch(e){}
-  return null;
+function knownBtcQuote(q){
+  return q?.pair==='BTC/USD'&&Object.hasOwn(BTC_SOURCES,q.source)&&Number.isFinite(q.usd)&&q.usd>1000&&q.usd<10000000&&
+    Number.isFinite(q.quoteAt)&&q.quoteAt>0&&q.quoteAt<=Date.now()+15000;
 }
-
+function freshBtcQuote(q){
+  return knownBtcQuote(q)&&Date.now()-q.quoteAt<=120000;
+}
+function btcTime(q,short=false){
+  const options={timeZone:'Asia/Shanghai',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'};
+  if(!short)Object.assign(options,{year:'numeric',month:'2-digit',day:'2-digit'});
+  return new Date(q.quoteAt).toLocaleString('zh-CN',options);
+}
 async function fetchBtcPrice(){
-  let q=await fetchBtcPriceViaApi();
-  if(q?.usd>0)return q;
-  return await fetchBtcPriceBinanceDirect();
+  if(btcRequest)return btcRequest;
+  btcRequest=(async()=>{
+    const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),9000);
+    try{
+      const local=location.protocol==='file:';
+      const url=local?'https://api.exchange.coinbase.com/products/BTC-USD/ticker':'/api/btc-price';
+      const r=await fetch(url,{cache:'no-store',signal:controller.signal});
+      if(r.status===401)quoteAuthRequired=true;
+      if(!r.ok)return null;
+      const data=await r.json();
+      const q=local?{pair:'BTC/USD',source:'coinbase',usd:Number(data.price),quoteAt:Date.parse(data.time)}:data;
+      if(!freshBtcQuote(q))return null;
+      if(knownBtcQuote(D.btcQuote)&&q.quoteAt<D.btcQuote.quoteAt)return null;
+      return {...q,change24hPct:Number.isFinite(q.change24hPct)?q.change24hPct:null};
+    }catch{return null;}
+    finally{clearTimeout(timer);}
+  })();
+  try{return await btcRequest;}finally{btcRequest=null;}
 }
-
 function formatBtcUsd(n){
-  if(!Number.isFinite(n))return '—';
-  if(n>=10000)return '$'+n.toLocaleString('en-US',{maximumFractionDigits:0});
-  return '$'+n.toLocaleString('en-US',{minimumFractionDigits:0,maximumFractionDigits:0});
+  return Number.isFinite(n)?'$'+n.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2}):'—';
 }
-
+// Rendering is read-only. Old USDT data and receipt timestamps are not USD quotes.
+function renderBtcTicker(){
+  const bar=document.getElementById('topbar-btc'),q=knownBtcQuote(D.btcQuote)?D.btcQuote:null;
+  const stale=q&&!freshBtcQuote(q);
+  const status=stale?'已过期':btcFailed?'刷新失败':q?btcTime(q,true):btcRequest?'刷新中':'待更新';
+  const price=q?formatBtcUsd(q.usd):'—';
+  const pct=q?.change24hPct;
+  const change=Number.isFinite(pct)?(pct>=0?'+':'')+pct.toFixed(2)+'%':'';
+  const cny=q?'≈ ¥'+Math.round(q.usd*FX_RATES.USD_TO_CNY).toLocaleString('zh-CN'):'';
+  const info=q?[BTC_SOURCES[q.source],btcTime(q)+' 北京时间',cny,change?'24h '+change:''].filter(Boolean).join(' · '):'暂未取得有效美元报价';
+  if(bar){
+    const label=bar.querySelector('.fx-chip-pair');
+    if(label)label.textContent='BTC/USD · '+status;
+    bar.title=info+' · 点击刷新';
+    bar.setAttribute('aria-label','BTC/USD '+price+' '+status+' '+bar.title);
+    bar.classList.toggle('loading',!!btcRequest);
+    bar.classList.toggle('btc-warning',!!(stale||btcFailed));
+  }
+  for(const [id,value] of [['btc-price-usd',price],['ov-hero-btc',stale?'—':price],['btc-price-cny',cny],['btc-change',change]]){
+    const el=document.getElementById(id);if(el)el.textContent=value;
+  }
+}
 function updateBtcTicker(q){
-  const usdEl=document.getElementById('btc-price-usd');
-  const cnyEl=document.getElementById('btc-price-cny');
-  const chgEl=document.getElementById('btc-change');
-  const heroBtc=document.getElementById('ov-hero-btc');
-  if(!usdEl&&!heroBtc)return;
-  if(!q||!(q.usd>0)){
-    if(usdEl)usdEl.textContent='—';
-    if(heroBtc)heroBtc.textContent='—';
-    if(cnyEl)cnyEl.textContent='';
-    if(chgEl){chgEl.textContent='';chgEl.style.color='';}
-    return;
-  }
-  if(!D.btcQuote)D.btcQuote={};
-  Object.assign(D.btcQuote,q);
-  D.btcQuote.updatedAt=Date.now();
-  const usdTxt=formatBtcUsd(q.usd);
-  if(usdEl)usdEl.textContent=usdTxt;
-  if(heroBtc)heroBtc.textContent=usdTxt;
-  const fxUsd=FX_RATES.USD_TO_CNY;
-  if(cnyEl)cnyEl.textContent='≈¥'+Math.round(q.usd*fxUsd).toLocaleString('zh-CN');
-  if(chgEl&&q.change24hPct!=null&&Number.isFinite(q.change24hPct)){
-    const c=q.change24hPct;
-    chgEl.textContent=(c>=0?'+':'')+c.toFixed(2)+'%';
-    chgEl.style.color=c>=0?'var(--green)':'var(--red)';
-  }else if(chgEl){chgEl.textContent='';chgEl.style.color='';}
+  btcFailed=!freshBtcQuote(q)||(knownBtcQuote(D.btcQuote)&&q.quoteAt<D.btcQuote.quoteAt);
+  if(!btcFailed)D.btcQuote={...q,updatedAt:q.quoteAt};
+  renderBtcTicker();
+  return !btcFailed;
 }
-
-async function refreshBtcPrice(){
-  const bar=document.getElementById('topbar-btc');
-  if(bar)bar.classList.add('loading');
-  try{
-    const q=await fetchBtcPrice();
-    updateBtcTicker(q);
-    return q;
-  }finally{
-    if(bar)bar.classList.remove('loading');
+async function refreshBtcPrice(manual=false){
+  const request=fetchBtcPrice();
+  renderBtcTicker();
+  const q=await request;
+  const ok=updateBtcTicker(q);
+  if(manual){
+    const detail=document.getElementById('topbar-btc')?.title.split(' · 点击刷新')[0];
+    showToast({message:(ok?'BTC/USD '+formatBtcUsd(q.usd):'BTC 刷新失败')+' · '+detail,type:ok?'info':'warn',duration:4800});
   }
+  return ok?q:null;
 }
-
-let btcAutoRefreshTimer=null;
 function startBtcAutoRefresh(){
   if(btcAutoRefreshTimer)clearInterval(btcAutoRefreshTimer);
-  btcAutoRefreshTimer=setInterval(()=>{refreshBtcPrice();},600000);
+  const refreshVisible=()=>{if(!document.hidden)refreshBtcPrice();};
+  btcAutoRefreshTimer=setInterval(refreshVisible,30000);
+  document.addEventListener('visibilitychange',refreshVisible);
+  window.addEventListener('online',refreshVisible);
 }
 
 const TROY_OZ_GRAMS=31.1034768;
@@ -5720,43 +5715,47 @@ async function refreshStocks(){
 }
 
 // ══ REFRESH FUNDS ══
-async function fetchFundPriceViaApi(code){
-  try{
-    if(location.protocol!=='https:'&&location.protocol!=='http:')return null;
-    const r=await fetch(location.origin+'/api/fund-price?code='+encodeURIComponent(code),{cache:'no-store'});
-    if(!r.ok)return null;
-    const d=await r.json();
-    if(d.price>0)return{price:d.price,name:d.name||code,date:d.date||''};
-  }catch(e){}
-  return null;
+const fundRequests=new Map();
+async function fetchFundPrice(code){
+  code=String(code||'').trim();
+  if(!/^\d{6}$/.test(code))return null;
+  if(fundRequests.has(code))return fundRequests.get(code);
+  const job=(async()=>{
+    const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),11000);
+    try{
+      const local=location.protocol==='file:';
+      const url=local?'https://api.fund.eastmoney.com/f10/lsjz?fundCode='+code+'&pageIndex=1&pageSize=1':'/api/fund-price?code='+code;
+      const r=await fetch(url,{cache:'no-store',signal:controller.signal});
+      if(r.status===401)quoteAuthRequired=true;
+      if(!r.ok)return null;
+      const d=await r.json();
+      if(!local)return d;
+      const item=d?.Data?.LSJZList?.[0];
+      return {code,price:Number(item?.DWJZ),date:item?.FSRQ,type:'official'};
+    }catch{return null;}
+    finally{clearTimeout(timer);}
+  })();
+  fundRequests.set(code,job);
+  try{return await job;}finally{fundRequests.delete(code);}
 }
-function fetchFundPrice(code,opts){
-  opts=opts||{};
-  const prev=opts.prev||0;
-  return fetchFundPriceViaApi(code).then(r=>{
-    if(r&&r.price>0){
-      const price=opts.force?r.price:pickStableFundNav(0,r.price,prev);
-      if(price>0&&(opts.force||commitLiveQuotePrice(prev,price,false)))
-        return{price,name:r.name||code,date:r.date||''};
-      return{price:0,name:r.name||code,date:r.date||''};
-    }
-    return new Promise((resolve,reject)=>{
-      const cb='jcb_'+code+'_'+Date.now();
-      const sc=document.createElement('script');
-      const t=setTimeout(()=>{delete window[cb];sc.remove();reject(new Error('超时'));},10000);
-      window[cb]=d=>{clearTimeout(t);delete window[cb];sc.remove();
-        const gsz=parseFloat(d.gsz),dwjz=parseFloat(d.dwjz);
-        const price=pickStableFundNav(gsz,dwjz,prev);
-        if(price>0&&(opts.force||commitLiveQuotePrice(prev,price,false)))
-          resolve({price,name:d.name||code,date:dwjz>0?d.jzrq||d.gztime||'':d.gztime||''});
-        else resolve({price:0,name:d.name||code,date:dwjz>0?d.jzrq||d.gztime||'':d.gztime||''});
-      };
-      sc.src=`https://fundgz.1234567.com.cn/js/${code}.js?callback=${cb}&v=${Date.now()}`;
-      sc.onerror=()=>{clearTimeout(t);delete window[cb];sc.remove();reject(new Error('失败'));};
-      document.head.appendChild(sc);
-    });
-  });
+function applyFundNav(f,q,force=false){
+  if(!q||f.type!=='fund_cn'||(f.fundCurrency||'CNY')!=='CNY'||q.code!==String(f.fundCode).trim())return false;
+  if(!['official','estimate'].includes(q.type)||!Number.isFinite(q.price)||q.price<=0)return false;
+  const day=Date.parse(q.date);
+  if(!Number.isFinite(day)||new Date(day).toISOString().slice(0,10)!==q.date||day>Date.now()+28800000)return false;
+  if(f.fundQuoteType==='official'&&(q.type!=='official'||q.date<f.updatedAt))return false;
+  if(f.fundQuoteType==='estimate'&&q.type==='estimate'&&q.date<f.updatedAt)return false;
+  if(!commitLiveQuotePrice(f.fundPrice||0,q.price,force||q.type==='official'&&f.fundQuoteType==='official'&&q.date>f.updatedAt&&Math.abs(q.price/f.fundPrice-1)<0.15))return false;
+  f.fundPrice=q.price;
+  f.updatedAt=q.date;
+  f.fundQuoteType=q.type;
+  return true;
 }
+function fundNavLabel(p){
+  const label=p.fundQuoteType==='official'?'单位净值':p.fundQuoteType==='estimate'?'估算净值':'净值';
+  return p.fundQuoteType&&/^\d{4}-\d{2}-\d{2}$/.test(p.updatedAt)?p.updatedAt+' '+label:label;
+}
+
 async function refreshFunds(){
   const funds=D.products.filter(p=>p.type==='fund_cn'&&p.fundCode&&(p.fundCurrency||'CNY')==='CNY');
   if(!funds.length){alert('没有基金持仓');return;}
@@ -5764,13 +5763,13 @@ async function refreshFunds(){
   el.innerHTML='<div class="alert alert-info">🔄 正在获取基金净值...</div>';
   let ok=0,fail=[];
   for(const f of funds){
-    try{const r=await fetchFundPrice(f.fundCode);if(r.price>0){f.fundPrice=r.price;f.name=f.name||r.name;f.updatedAt=r.date||today();ok++;}else fail.push(f.fundCode);}
+    try{if(applyFundNav(f,await fetchFundPrice(f.fundCode),true))ok++;else fail.push(f.fundCode);}
     catch(e){fail.push(f.fundCode);}
   }
   save();renderRegion('cn');renderSidebar();refreshOVTotals();
   el.innerHTML=fail.length
-    ?`<div class="alert alert-warn">✅ 更新 ${ok} 个 ⚠️ 失败: ${fail.join(', ')}（非交易日或接口失败时不更新；成功项已写入天天基金「估算净值」，无估算则用「单位净值」）</div>`
-    :`<div class="alert alert-ok">✅ 已更新 ${ok} 个基金的当前净值（天天基金：优先当日估算净值，否则已披露单位净值；市值=份额×该净值）</div>`;
+    ?`<div class="alert alert-warn">✅ 更新 ${ok} 个 ⚠️ 保留原值 ${fail.map(escOvHtml).join(', ')}（未取得有效的新净值）</div>`
+    :`<div class="alert alert-ok">✅ 已更新 ${ok} 个基金的当前净值（优先采用已披露单位净值，估算值单独标注）</div>`;
   setTimeout(()=>el.innerHTML='',8000);
 }
 
@@ -5834,13 +5833,16 @@ async function refreshAllQuotes(){
   try{
     maybeRollAuWeeklyCompound();
     add('汇率',async()=>{const fx=await quoteWithin(fetchCNYRates(),12000);if(!fx||!applyFxRatesIfStable(fx,true))return false;save();return true;});
-    add('BTC',async()=>{const q=await quoteWithin(fetchBtcPrice(),10000);if(!(q?.usd>0))return false;updateBtcTicker(q);return true;});
+    add('BTC',async()=>{const q=await quoteWithin(fetchBtcPrice(),10000);return updateBtcTicker(q)===true;});
     const golds=D.products.filter(isCcbGold);
     if(golds.length)add('黄金',async()=>{const price=await quoteWithin(fetchGoldPrice(),16000);if(!(price>0))return false;golds.forEach(g=>{g.goldPrice=price;g.goldUpdated=__goldQuoteMeta.quoteAt;});updateGoldChip();save();return true;});
     const stocks=[...new Map(D.products.filter(p=>p.type==='stock_us'&&!isZeroStock(p)&&p.ticker).map(p=>[WealthMath.stockIdentity(p).ticker,p])).values()];
     if(stocks.length)add('股票',async()=>{const rows=await Promise.all(stocks.map(refreshOneStockQuote));stockResults.push(...rows);save();redrawAllAfterFullQuoteRefresh();return rows.every(r=>r.applied&&r.source!=='cache');});
     const funds=D.products.filter(p=>p.type==='fund_cn'&&p.fundCode&&String(p.fundCode).trim()&&(p.fundCurrency||'CNY')==='CNY');
-    if(funds.length)add('基金',async()=>{const rows=await Promise.all(funds.map(async f=>{const res=await quoteWithin(fetchFundPrice(f.fundCode,{prev:f.fundPrice||0,force:true}),12000);if(!(res?.price>0))return false;f.fundPrice=res.price;f.name=f.name||res.name;f.updatedAt=res.date||today();return true;}));save();return rows.every(Boolean);});
+    if(funds.length)add('基金',async()=>{
+      const rows=await Promise.all(funds.map(async f=>applyFundNav(f,await quoteWithin(fetchFundPrice(f.fundCode),12000),true)));
+      save();return rows.every(Boolean);
+    });
     progress();await Promise.all(jobs.map(work=>work()));
     if(valuationBefore)D.lastValuationRefresh=explainValuationRefresh(valuationBefore);
     save();redrawAllAfterFullQuoteRefresh();refreshCurrentView();
@@ -5859,16 +5861,12 @@ async function refreshAllQuotes(){
 const AUTO_QUOTE_REFRESH_MS=1800000;
 let autoQuoteRefreshTimer=null,quoteRefreshBusy=false;
 
-/** 每 30 分钟静默刷新黄金/基金/BTC（不含汇率/快照/资讯/美股；美股见 pollFinnhubQuotesOnce） */
+/** 每 30 分钟静默刷新黄金/基金（不含汇率/快照/资讯/美股；美股见 pollFinnhubQuotesOnce） */
 async function autoRefreshQuotesSilent(){
   if(quoteRefreshBusy)return;
   quoteRefreshBusy=true;
   try{
     maybeRollAuWeeklyCompound();
-    try{
-      const btc=await fetchBtcPrice();
-      if(btc?.usd>0)updateBtcTicker(btc);
-    }catch(e){}
     const golds=D.products.filter(isCcbGold);
     if(golds.length){
       try{
@@ -5889,12 +5887,7 @@ async function autoRefreshQuotesSilent(){
     if(funds.length){
       await Promise.all(funds.map(async f=>{
         try{
-          const res=await fetchFundPrice(f.fundCode,{prev:f.fundPrice||0});
-          if(res.price>0&&commitLiveQuotePrice(f.fundPrice||0,res.price,false)){
-            f.fundPrice=res.price;
-            f.name=f.name||res.name;
-            f.updatedAt=res.date||today();
-          }
+          applyFundNav(f,await fetchFundPrice(f.fundCode));
         }catch(e){}
       }));
     }
@@ -6714,7 +6707,7 @@ function commitMovement(){
 function queueMovementQuote(p){
   if(!p)return;
   if(isCcbGold(p)&&!p.goldPrice)setTimeout(async()=>{try{const price=await fetchGoldPrice(),live=D.products.find(x=>x.id===p.id);if(price>0&&live){live.goldPrice=price;live.goldUpdated=__goldQuoteMeta.quoteAt;save();refreshAfterMovement();}}catch(e){}},400);
-  if(p.type==='fund_cn'&&p.fundCode&&!p.fundPrice&&p.fundCurrency==='CNY')setTimeout(async()=>{try{const quote=await fetchFundPrice(p.fundCode),live=D.products.find(x=>x.id===p.id);if(quote.price>0&&live){live.fundPrice=quote.price;live.name=live.name||quote.name;save();refreshAfterMovement();}}catch(e){}},400);
+  if(p.type==='fund_cn'&&p.fundCode&&!p.fundPrice&&p.fundCurrency==='CNY')setTimeout(async()=>{try{const quote=await fetchFundPrice(p.fundCode),live=D.products.find(x=>x.id===p.id);if(live&&!live.fundPrice&&applyFundNav(live,quote)){save();refreshAfterMovement();}}catch(e){}},400);
 }
 function renderMovementLog(){LedgerUI.renderWorkspace();LedgerUI.renderRecords();}
 function verifyMovementTrade(id){
@@ -6755,7 +6748,6 @@ function saveProduct(){
     const gprice=parseFloat(document.getElementById('m-gprice').value)||0;
     if(isNaN(grams)||isNaN(gcost)){status.innerHTML='<div class="alert alert-warn">请填写持有克数和持仓均价</div>';return;}
     p=sanitizeGoldProduct({...p,grams,goldCost:gcost,goldPrice:gprice});
-    if(p.goldQuote?.price!==gprice){delete p.goldQuote;delete p.goldQuoteFailedAt;}
   } else if(type==='stock_us'){
     const identity=stockEditorIdentity(),ticker=identity.ticker;
     const shares=parseFloat(document.getElementById('m-shares').value);
@@ -6802,7 +6794,11 @@ function saveProduct(){
 
   const original=editId?D.products.find(x=>x.id===parseInt(editId)):null;
   p=original?{...original,...p,createdAt:original.createdAt||p.createdAt}:p;
-  if(type==='gold')p=sanitizeGoldProduct(p);
+  if(type!=='fund_cn'||!original||['fundCode','fundPrice','fundCurrency','updatedAt'].some(k=>p[k]!==original[k]))delete p.fundQuoteType;
+  if(type==='gold'){
+    p=sanitizeGoldProduct(p);
+    if(p.goldQuote?.price!==p.goldPrice||!isCcbGold(p)){delete p.goldQuote;delete p.goldQuoteFailedAt;delete p.goldUpdated;}
+  }
   if(type==='stock_us'){
     if(original&&WealthMath.stockIdentity(original).ticker!==WealthMath.stockIdentity(p).ticker){for(const key of ['quoteSessions','quoteSelection','quoteReference','marketState','lastValidPrice'])delete p[key];}
     try{if(saveStockFunding(original,p))return;}catch(error){status.textContent=error.message;return;}
