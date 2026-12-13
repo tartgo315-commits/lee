@@ -62,3 +62,10 @@
  .pa-note,.pa-chart figcaption{font-size:12px}
  #page-analysis input:not([type=checkbox]){font-size:16px}
 }
+.pa-status,.pa-statement h3{color:var(--control-link);font-size:14px;font-weight:600}
+.pa-statement{border-top:1px solid var(--border);margin-top:12px;padding-top:12px}
+.pa-statement h3{margin:0;padding:4px 0}
+.pa-entry{display:grid;grid-template-columns:90px repeat(3,minmax(0,1fr));gap:12px;align-items:center;margin:16px 0}
+#pa-message:not(:empty),#pa-check:not(:empty){padding:12px 0;color:var(--text-2)}
+@media(max-width:740px){.pa-entry{grid-template-columns:1fr 1fr}.pa-entry strong,.pa-entry label:nth-child(3){grid-column:1/-1}.pa-entry label:nth-child(3){grid-row:3}}
+@media(max-width:740px){.pa-panel .pa-scroll :is(td,th):first-child{min-width:64px;white-space:nowrap}}

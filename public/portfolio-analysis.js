@@ -22,11 +22,11 @@ function render(){
   if(!$('body')){
     page.innerHTML='<div class="pa-wrap"><div class="pa-header"><div><h2>组合分析</h2><p id="pa-sub"></p></div><div id="pa-tabs" role="group" aria-label="分析视图">'+NAV.map(([id,t])=>button(id,t)).join('')+'</div></div><div id="pa-body"></div></div>';
     page.addEventListener('click',handle);
-    page.addEventListener('input',e=>{if(tab==='plan'&&e.target.matches('input'))preview();});
+    page.addEventListener('input',e=>{if(tab!=='plan')return;if(e.target.matches('.pa-entry input')){statementDraft[e.target.dataset.field]=e.target.value;checkBalances();}else if(e.target.matches('.pa-planner input'))preview();});
     page.addEventListener('change',e=>{if(e.target===$('fxdate')){fxDate=e.target.value;render();}});
   }
   for(const b of $('tabs').querySelectorAll('button'))b.setAttribute('aria-pressed',String(b.dataset.analysis===tab));
-  $('sub').textContent=today()+'  ·  人民币口径  ·  '+(tab==='plan'?'情景测算，不执行交易':'使用当前账本估值');
+  $('sub').textContent=today()+'  ·  人民币口径  ·  '+(tab==='plan'?'账户对账与预算，不执行交易':'使用当前账本估值');
   if(tab==='plan'){planView();return;}
   const rows=currentIntelligenceRows(),state=valuationStatus();
   const flags=[];
@@ -137,10 +137,66 @@ function riskView(rows,state){
     panel('单项压力测试',table(['假设情景','涉及市值','资产变化','占当前总额'],buckets.map(([k,a],i)=>[k+' 下跌 '+pct(-shocks[i]),money(a,0),signed(a*shocks[i],0),total>0?pct(a*shocks[i]/total):'—']))+note('每行单独测算，其他价格和汇率保持不变。情景有重叠，不可相加。只按计价币种测算汇率风险。'));
 }
 function initialPlan(){
-  return {plans:['017641','016452'].map(code=>({code,amount:10,accounts:4,active:true})),opening:0,days:242,years:20,rates:[3,6,9]};
+  return {plans:['017641','016452'].map(code=>({code,amount:10,accounts:2,active:true})),opening:0,days:242,years:20,rates:[3,6,9]};
 }
 function field(name,key,v,step='1'){
   return '<label>'+name+'<input type="number" step="'+step+'" data-field="'+key+'" value="'+h(v)+'"></label>';
+}
+let statementBase='',statementDraft={};
+function personalView(){
+  const s=D.dcaState,r=s?.accounts?M.dcaSummary(s.accounts):null;
+  if(statementBase!==JSON.stringify(s||null))statementDraft={};
+  statementBase=JSON.stringify(s||null);
+  const status=!s?'尚未计入总资产':s.estimated?'本金暂估 · 待首次对账':'已按余额对账';
+  const headline=metrics(metric('个人预存本金','¥10,000','A、B 两户各 ¥5,000'),
+    metric(!s?'已计入总资产':s.estimated?'暂估资产':'对账总资产',!s?'—':money(r?.total??10000),s?h(s.date):'等待登记'),
+    metric('累计盈亏',r?signed(r.gain):'—',r?'按两户本金合计 ¥10,000':'首次对账后计算'));
+  const rows=table(['账户','合计','可扣天数','现金','两只基金市值','待确认'],['A','B'].map((key,i)=>{
+    const a=r?.accounts[i];
+    return ['个人 '+key,a?money(a.total):s?'¥5,000 暂估':'—',a?a.days+' 天':'待对账',money(a?.cash),money(a?.funds),money(a?.pending)];
+  }));
+  const form=['A','B'].map(key=>'<div class="pa-entry"><strong>个人 '+key+'</strong>'+
+    field('剩余现金 ¥',key+'cash',statementDraft[key+'cash']??'','.01')+field('两只基金合计市值 ¥',key+'funds',statementDraft[key+'funds']??'','.01')+field('另计待确认 ¥',key+'pending',statementDraft[key+'pending']??0,'.01')+'</div>').join('');
+  const history=(D.movementLog||[]).filter(e=>!e.reversedAt).slice().reverse().flatMap(e=>{
+    const a=e.changes?.find(c=>c.ref==='s:dcaState')?.after?.accounts;
+    if(!a)return [];
+    const t=M.dcaSummary(a);
+    return [[h(e.date),...a.map(x=>money(x.total)),money(t.total),signed(t.gain)]];
+  });
+  const actions=!s?note('仅在原账户已扣除这笔钱时补记。两户共计 ¥10,000，暂不拆分现金和持仓。')+
+    '<button type="button" class="btn btn-primary" data-analysis="register">补记两户本金 ¥10,000</button>':
+    '<section class="pa-statement"><h3>按月对账</h3>'+
+    note('请填今天的余额，未持有的项目填 0。只把现金和基金市值都未包含的待确认款另列。对账会替换上次余额，不追加本金。本表按每户本金 ¥5,000 计算，有额外转入或转出时请先核对本金。')+
+    form+'<div id="pa-check" role="status"></div><button type="button" class="btn btn-primary" data-analysis="settle">确认对账并更新总资产</button></section>'+
+    (history.length?'<section class="pa-statement"><h3>历次对账</h3>'+table(['日期','个人 A','个人 B','合计','盈亏'],history)+'</section>':'');
+  return panel('我的定投账户',headline+rows+note('017641、016452 每户每只 ¥10，每户合计 ¥20，个人两户共 ¥40／扣款日。母亲、公司各一户，每户 ¥20，均不计入个人资产。')+actions+'<div role="status" id="pa-message"></div>','<strong class="pa-status">'+status+'</strong>');
+}
+function readBalances(){
+  const read=key=>$('body').querySelector('[data-field="'+key+'"]').valueAsNumber;
+  return ['A','B'].map(k=>({cash:read(k+'cash'),funds:read(k+'funds'),pending:read(k+'pending')}));
+}
+function checkBalances(){
+  try{
+    const t=M.dcaSummary(readBalances());
+    $('check').innerHTML=note('对账后合计 '+money(t.total)+'　累计盈亏 '+signed(t.gain)+'　可扣款 A '+t.accounts[0].days+' 天 / B '+t.accounts[1].days+' 天');
+  }catch(e){$('check').textContent=e.message;}
+}
+function recordBalances(opening){
+  try{
+    if(statementBase!==JSON.stringify(D.dcaState||null))throw Error('账户状态已变化，请重新打开定投计划。');
+    const next=M.dcaSave(D,opening?null:readBalances(),{date:today(),id:crypto.randomUUID(),timestamp:new Date().toISOString()});
+    persistMovementLedger(next);
+  }catch(err){$('message').textContent=err.message;return;}
+  planView();
+  $('message').textContent=opening?'已补记两户本金，实际余额待核对。':'个人定投余额已更新。';
+  refreshAfterMovement();
+}
+function budgetView(p){
+  const b=M.dcaBudget(p);
+  return panel('个人年度预算',metrics(metric('每个扣款日',money(b.daily),'仅本人出资'),
+    metric('预计全年扣款',money(b.annual),p.days+' 个扣款日'),
+    metric('预存款'+(b.left<0?'缺口':'预计结余'),money(Math.abs(b.left)),b.days==null?'按预存本金计算':'从存入起可扣 '+b.days+' 天'))+
+    note('按两户最初预存的 ¥10,000 计算，已扣款部分也包含在内。实际剩余天数以对账现金为准。'));
 }
 function planView(){
   if(!draft||!unsaved){
@@ -148,12 +204,13 @@ function planView(){
     try{M.projection(saved);draft=JSON.parse(JSON.stringify(saved));}catch{draft=initialPlan();}
   }
   const p=draft;
-  const form=p.plans.map((v,i)=>'<div class="pa-row" data-plan="'+i+'"><label>基金代码<input data-field="code" inputmode="numeric" maxlength="6" value="'+h(v.code)+'"></label>'+field('每户每日 ¥','amount',v.amount,'.01')+field('账户数','accounts',v.accounts)+'<label class="pa-check"><input type="checkbox" data-field="active" '+(v.active?'checked':'')+'>启用</label>'+button('remove','移除')+'</div>').join('');
-  $('body').innerHTML='<div class="pa-planner">'+panel('定投管理',note('每只基金按实际参与的账户数填写。保存只记录测算方案，不会下单、扣款或修改持仓。')+form+button('add','＋ 添加基金')+
-  '<div class="pa-inputs">'+field('期初金额 ¥','opening',p.opening,'.01')+field('每年扣款天数','days',p.days)+field('年限','years',p.years)+p.rates.map((v,i)=>field(['低档年化 %','中档年化 %','高档年化 %'][i],'rate'+i,v,'.1')).join('')+'</div>'+
-  note('扣款天数是可调假设，实际会受节假日、限购和暂停申购影响。')+'<div class="pa-footer"><button type="button" class="btn btn-primary" data-analysis="save">保存方案</button>'+button('restore','还原')+'<span id="pa-saved" role="status"></span></div>')+'<div id="pa-result"></div></div>';
+  const form=p.plans.map((v,i)=>'<div class="pa-row" data-plan="'+i+'"><label>基金代码<input data-field="code" inputmode="numeric" maxlength="6" value="'+h(v.code)+'"></label>'+field('每户每日 ¥','amount',v.amount,'.01')+field('本人户数','accounts',v.accounts)+'<label class="pa-check"><input type="checkbox" data-field="active" '+(v.active?'checked':'')+'>启用</label>'+button('remove','移除')+'</div>').join('');
+  $('body').innerHTML=personalView()+'<div id="pa-budget"></div><div class="pa-planner">'+panel('个人定投测算',note('按本人出资的户数填写。方案只用于测算，不改动账本。')+form+button('add','＋ 添加基金')+
+  '<div class="pa-inputs">'+field('已投资市值 ¥','opening',p.opening,'.01')+field('每年扣款天数','days',p.days)+field('年限','years',p.years)+p.rates.map((v,i)=>field(['低档年化 %','中档年化 %','高档年化 %'][i],'rate'+i,v,'.1')).join('')+'</div>'+
+  note('已投资市值不含待投现金，避免重复计算。扣款天数为假设，实际以成功扣款为准。')+'<div class="pa-footer"><button type="button" class="btn btn-primary" data-analysis="save">保存方案</button>'+button('restore','还原')+'<span id="pa-saved" role="status"></span></div>')+'<div id="pa-result"></div></div>';
   const changed=unsaved;preview();unsaved=changed;
-  $('saved').textContent=changed?'未保存':D.investmentPlan?'已载入方案':'预填示例，尚未保存';
+  if(Object.keys(statementDraft).length)checkBalances();
+  $('saved').textContent=changed?'未保存':D.investmentPlan?'已载入方案':'默认方案';
 }
 function readPlan(){
   const read=(key,el=$('body'))=>el.querySelector('[data-field="'+key+'"]');
@@ -166,18 +223,20 @@ function preview(){
   $('saved').textContent='未保存';
   try{
     const {years}=draft,r=M.projection(draft);
+    $('budget').innerHTML=budgetView(draft);
     const marks=[...new Set([1,5,10,15,20,30,years].filter(y=>y<=years))].sort((a,b)=>a-b);
-    $('result').innerHTML=panel('长期复利测算',metrics(metric('每次合计',money(r.daily,0),'全部启用账户'),metric('预计年投入',money(r.annual,0),'每月折合 '+money(r.annual/12,0)),metric(years+' 年本金',money(r.principal,0),'含期初金额'))+
+    $('result').innerHTML=panel('长期复利测算',metrics(metric('月均投入',money(r.annual/12),'年投入平摊至每月'),metric('期初市值',money(draft.opening),'不含待投现金'),metric(years+' 年本金',money(r.principal,0),'含期初金额'))+
       plot(r.paths.map(p=>p.values),['现在','中档期末 '+money(r.paths[1].balance,0),years+' 年后'],'plan')+
       table(['期限','本金',...r.paths.map(x=>x.rate+'% 年化')],marks.map(y=>[y+' 年',money(draft.opening+y*r.annual,0),...r.paths.map(x=>money(x.values[y],0))]).concat([['期末收益','—',...r.paths.map(x=>signed(x.gain,0))]]))+
       note('灰、蓝、绿线依次代表低、中、高三种情景。按年投入平摊至每月末，使用等效月收益率复利。未单独扣除税费，情景收益不作保证。'));
     return true;
-  }catch(e){$('result').innerHTML=empty(h(e.message));return false;}
+  }catch(e){$('budget').innerHTML='';$('result').innerHTML=empty(h(e.message));return false;}
 }
 function handle(e){
   const el=e.target.closest('button[data-analysis]');if(!el)return;
   const action=el.dataset.analysis;
   if(NAV.some(([k])=>k===action)){tab=action;render();return;}
+  if(action==='register'||action==='settle'){recordBalances(action==='register');return;}
   if(action==='weights'){updateWeights();return;}
   if(action==='returns'){showPage('history',{tab:'returns'});return;}
   if(action==='raw'||action==='adjusted'){range=action;render();return;}

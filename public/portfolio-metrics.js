@@ -129,5 +129,58 @@ function projection(input){
   });
   return {daily,annual,principal:opening+annual*years,paths};
 }
-root.PortfolioMetrics={attribution,reprice,overlap,series,drawdown,adjusted,projection};
+// The budget measures capacity. Only explicit statement balances can change the ledger.
+const slots=['A','B'];
+function dcaBudget(plan){
+  const {daily,annual}=projection(plan);
+  const perAccount=daily/2,principal=10000;
+  const equal=plan.plans.every(p=>!p.active||p.accounts===2);
+  return {daily,annual,principal,left:m.round(principal-annual),
+    perAccount:equal?perAccount:null,days:equal&&daily>0?Math.floor(principal*100/Math.round(daily*100)):null};
+}
+function dcaSummary(rows){
+  if(!Array.isArray(rows)||rows.length!==2)throw Error('请填写两个个人账户。');
+  const accounts=rows.map(({cash,funds,pending},i)=>{
+    if(![cash,funds,pending].every(v=>Number.isFinite(v)&&v>=0&&v<=1e10&&m.round(v)===v))
+      throw Error('请核对个人 '+slots[i]+' 的现金、市值和待确认金额，最多填两位小数。');
+    const total=m.sum([cash,funds,pending]);
+    return {cash,funds,pending,total,days:Math.floor(cash/20),gain:m.round(total-5000)};
+  });
+  const total=m.sum(accounts.map(a=>a.total));
+  return {accounts,total,cash:m.sum(accounts.map(a=>a.cash)),gain:m.round(total-10000)};
+}
+function dcaSave(data,rows,{date,id,timestamp}){
+  const prior=data.dcaState||null,opening=!prior,changes=[];
+  if(!id||!timestamp||m.dayIndex(date)===null||date<prior?.date)throw Error('请核对对账日期。');
+  if(opening!==(rows===null))throw Error('账户状态已变化，请重新打开定投计划。');
+  const accounts=opening?null:dcaSummary(rows).accounts;
+  const tagged=data.products.filter(p=>p.dcaSlot);
+  if(tagged.length!==(opening?0:prior.estimated?2:4))throw Error('关联项目数量有变，请先检查中国区定投账户。');
+  let nextId=Math.max(Number(data.nextId)||1,...data.products.map(p=>(Number(p.id)||0)+1));
+  slots.forEach((slot,i)=>{
+    const account='个人定投 '+slot;
+    if(data.products.some(p=>p.account===account&&p.dcaSlot!==slot))
+      throw Error(account+' 已有其他项目，请先核对余额。');
+    for(const type of opening?['other']:['other','cash']){
+      const before=tagged.find(p=>p.dcaSlot===slot&&p.type===type)||null;
+      const value=x=>type==='cash'?x.cash:m.sum([x.funds,x.pending]);
+      const exists=!opening&&(type==='other'||!prior.estimated);
+      if(exists!==!!before||before&&(before.account!==account||before.currency!=='CNY'||before.region!=='cn'||
+        before.amount!==(prior.estimated?5000:value(prior.accounts[i]))))
+        throw Error(account+' 已在其他位置变更，请先核对。');
+      const after={...before,id:before?.id??nextId++,region:'cn',currency:'CNY',account,dcaSlot:slot,type,
+        name:opening?'定投本金暂估 · 待对账':type==='cash'?'待投现金':'基金市值及待确认款',
+        amount:opening?5000:value(accounts[i]),dcaEstimated:opening,createdAt:before?.createdAt||date,updatedAt:date,
+        note:opening?'含已扣款部分，实际市值待核对':type==='cash'?'每月在定投计划中对账':'两只基金合计，含待确认 '+accounts[i].pending.toFixed(2)+' 元'};
+      changes.push({ref:'p:'+after.id,before,after});
+    }
+  });
+  const state={date,estimated:opening,accounts};
+  if(JSON.stringify(state)===JSON.stringify(prior))throw Error('今天的相同余额已保存。');
+  changes.push({ref:'s:dcaState',before:prior,after:state});
+  return root.WealthMovements.apply(data,{id,date,timestamp,changes,kind:opening?'opening':'reconciliation',
+    reason:opening?'补记个人定投本金，每户 5000 元暂估，待首次对账':'个人定投月度余额对账',currency:'CNY',
+    ...(!opening?{balanceConfirmedAt:timestamp}:{}),reviewRequired:opening});
+}
+root.PortfolioMetrics={dcaBudget,dcaSummary,dcaSave,attribution,reprice,overlap,series,drawdown,adjusted,projection};
 })(globalThis);
