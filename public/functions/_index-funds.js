@@ -36,15 +36,22 @@ export function parseQqq(data){
   return equities(data.effectiveDate,rows.map(h=>[h.ticker,Number(h.percentageOfTotalNetAssets)]),94,112);
 }
 export async function indexFunds(request=fetch){
-  const load=async(url,parse)=>{
-    const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),8500);
+  async function load(url,parse,ms){
+    const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),ms);
+    const headers={'User-Agent':'Mozilla/5.0','Accept-Language':'en-US,en;q=0.9',Accept:parse===parseIvv?'text/csv,*/*':'application/json'};
+    if(parse!==parseIvv)headers.Referer='https://www.invesco.com/qqq-etf/en/about.html';
     try{
-      const res=await request(url,{signal:controller.signal,cf:{cacheTtl:21600,cacheEverything:true}});
-      if(!res.ok)throw Error('Holdings request failed');
+      const res=await request(url,{headers,signal:controller.signal});
+      if(!res.ok)return null;
       return parse(await res.text());
-    }finally{clearTimeout(timer);}
-  };
-  const [sp,nd]=await Promise.all([load(ivv,parseIvv),load(qqq,s=>parseQqq(JSON.parse(s)))]);
-  if(Math.abs(Date.parse(sp.date)-Date.parse(nd.date))>7*86400000)throw Error('Different reporting periods');
+    }catch{return null;}
+    finally{clearTimeout(timer);}
+  }
+  const ivvBackup='https://www.blackrock.com/us/individual/products/239726/ishares-core-s-p-500-etf/latest-holdings.csv';
+  const loadIvv=async()=>await load(ivv,parseIvv,4200)||await load(ivvBackup,parseIvv,4200);
+  const readQqq=s=>parseQqq(JSON.parse(s));
+  const loadQqq=async()=>await load(qqq,readQqq,4200)||await load(qqq.replace('interval=daily','interval=monthly'),readQqq,4200);
+  const [sp,nd]=await Promise.all([loadIvv(),loadQqq()]);
+  if(!sp&&!nd)throw Error('Holdings unavailable');
   return {sp,nd};
 }

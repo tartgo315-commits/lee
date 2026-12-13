@@ -66,10 +66,17 @@ async function updateWeights(){
     try{
       const r=await fetch('/api/index-funds',{signal:ctrl.signal,cache:'no-store'});
       if(!r.ok)throw Error();
-      const next=await r.json();
-      M.overlap([],next);
-      if(!['sp','nd'].every(g=>WealthMath.dayIndex(next[g].date)!==null&&next[g].date>=source[g].date&&next[g].date<=today()))throw Error();
-      source=next;sourceStatus='已核对发行商数据';
+      const next=await r.json(),kept=[],merged={...source};
+      for(const g of ['sp','nd']){
+        const day=next[g]?.date;
+        if(WealthMath.dayIndex(day)===null||day<source[g].date||day>today()){
+          kept.push(g==='sp'?'IVV':'QQQ');continue;
+        }
+        merged[g]=next[g];
+      }
+      M.overlap([],merged);
+      source=merged;
+      sourceStatus=kept.length?kept.join('、')+' 未取得更新，沿用下列日期的权重':'已核对发行商数据';
       try{localStorage.setItem('lee_index_weights_v1',JSON.stringify(next));}catch{}
     }catch{sourceStatus='更新未成功，保留已知权重';}
     finally{clearTimeout(timer);}
