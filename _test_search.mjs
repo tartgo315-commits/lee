@@ -8,7 +8,7 @@ const calls=[];const ctx=vm.createContext({D:ledger,console,showPage:id=>calls.p
 vm.runInContext(html.slice(start,end),ctx);
 let passed=0;function test(name,fn){fn();passed++;console.log('PASS '+name);}
 test('Empty query offers the existing pages and actions without listing private assets',()=>{
-  const items=ctx.filterCmdkItems('  ');assert.equal(items.length,11);assert.ok(items.every(it=>!it.kind));
+  const items=ctx.filterCmdkItems('  ');assert.equal(items.length,12);assert.equal(ctx.filterCmdkItems('组合分析')[0].id,'analysis');assert.ok(items.every(it=>!it.kind));
 });
 test('Page queries filter immediately and exact page names rank first',()=>{
   const items=ctx.filterCmdkItems('设置');assert.equal(items[0].id,'settings');assert.ok(items.length<11);assert.ok(!items.some(it=>it.id==='snapshot'));

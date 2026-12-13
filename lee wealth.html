@@ -1057,6 +1057,10 @@ body.light .topbar,body:not(.light) .topbar{background:var(--bg-card)}
 <style>.finance-section,.finance-cash{margin:18px 0 28px}.finance-section-heading{display:flex;align-items:center;flex-wrap:wrap;gap:12px;margin:10px 0}.finance-section-heading h2{font-size:18px;margin:0;flex:1}.finance-section-heading strong{font-variant-numeric:tabular-nums}.finance-cash>.finance-section{margin-left:0;border-top:1px solid var(--border);padding-top:12px}</style>
 <link rel="stylesheet" href="finance-compact.css">
 <link rel="stylesheet" href="wealth-design.css">
+<link rel="stylesheet" href="portfolio-analysis.css">
+<script src="portfolio-metrics.js"></script>
+<script src="index-weights.js"></script>
+<script src="portfolio-analysis.js"></script>
 </head>
 <body>
 <div id="pin-overlay" class="pin-overlay" style="display:none" aria-modal="true" role="dialog" aria-labelledby="pin-overlay-title">
@@ -1125,6 +1129,7 @@ body.light .topbar,body:not(.light) .topbar{background:var(--bg-card)}
   <div class="sidebar-nav">
     <div class="nav-group">主视图</div>
     <button class="nav-btn active" id="nav-overview" onclick="showPage('overview')"><i class="ti ti-layout-dashboard nav-ico"></i><span>总览</span></button>
+    <button class="nav-btn" id="nav-analysis" onclick="showPage('analysis')"><i class="ti ti-chart-pie nav-ico"></i><span>组合分析</span></button>
     <button class="nav-btn" id="nav-cn" onclick="showPage('cn')"><i class="ti ti-flag nav-ico"></i><span>中国境内</span><span class="nav-cnt" id="nc-cn">0</span></button>
     <button class="nav-btn" id="nav-us" onclick="showPage('us')"><i class="ti ti-chart-candle nav-ico"></i><span>股票 / 金融</span><span class="nav-cnt" id="nc-us">0</span></button>
     <button class="nav-btn" id="nav-au" onclick="showPage('au')"><i class="ti ti-building-bank nav-ico"></i><span>澳洲</span><span class="nav-cnt" id="nc-au">0</span></button>
@@ -1306,6 +1311,7 @@ body.light .topbar,body:not(.light) .topbar{background:var(--bg-card)}
     </div>
 
     <!-- HISTORY -->
+    <div class="page" id="page-analysis"></div>
     <div class="page" id="page-history">
       <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:18px;flex-wrap:wrap;gap:12px">
         <div style="font-size:15px;font-weight:600;display:flex;align-items:center;gap:8px"><i class="ti ti-chart-line" style="color:var(--accent)"></i> 净值与收益</div>
@@ -3305,12 +3311,13 @@ function getUsPrincipalGrowth(){const p=financeProfitStatus();return {...p,princ
 function updateUsGrowthDisplay(){const el=document.getElementById('us-growth');if(el){el.style.display='inline-flex';el.innerHTML=financeProfitHtml();}}
 
 // ══ PAGE NAV ══
-const titles={overview:'总览',cn:'🇨🇳 中国境内',us:'股票 / 金融',au:'🇦🇺 澳洲',history:'NAV 历史',news:'📰 资讯',fx:'汇率设置',settings:'系统设置'};
+const titles={overview:'总览',analysis:'组合分析',cn:'🇨🇳 中国境内',us:'股票 / 金融',au:'🇦🇺 澳洲',history:'NAV 历史',news:'📰 资讯',fx:'汇率设置',settings:'系统设置'};
 const CMDK_ITEMS=[
   {id:'overview',label:'总览',kw:'home 首页 nav',ico:'📊',run:function(){showPage('overview');}},
   {id:'cn',label:'中国境内',kw:'cn china 中国',ico:'🇨🇳',run:function(){showPage('cn');}},
   {id:'us',label:'股票 / 金融',kw:'us finance 股票 美股 澳洲股票 券商现金',ico:'📈',run:function(){showPage('us');}},
   {id:'au',label:'澳洲',kw:'au australia 澳元',ico:'🇦🇺',run:function(){showPage('au');}},
+  {id:'analysis',label:'组合分析',kw:'收益 汇率 回撤 风险 ETF 持仓重叠 定投 复利',ico:'📊',run:function(){showPage('analysis');}},
   {id:'history',label:'NAV 历史',kw:'历史 快照 chart',ico:'📈',run:function(){showPage('history');}},
   {id:'news',label:'资讯',kw:'rss 新闻',ico:'📰',run:function(){showPage('news');}},
   {id:'fx',label:'汇率设置',kw:'fx 汇率',ico:'💱',run:function(){showPage('fx');}},
@@ -3444,12 +3451,12 @@ function toggleMobileSidebar(){
   else openMobileSidebar();
 }
 // Hash routes contain page keys only; account and asset data never enter the URL.
-const NAV_PAGES=['overview','cn','us','au','history','news','fx','settings'];
+const NAV_PAGES=['overview','analysis','cn','us','au','history','news','fx','settings'];
 const NAV_HISTORY_TABS=['trend','returns','flows','goal'];
 let navigationReady=false,navigationApplying=false,navigationCurrent='';
 const navigationScroll=new Map();
 function parseNavigationHash(hash){
-  const match=/^#\/(overview|cn|us|au|history|news|fx|settings)(?:\/(trend|returns|flows|goal))?$/.exec(hash||'');
+  const match=/^#\/(overview|analysis|cn|us|au|history|news|fx|settings)(?:\/(trend|returns|flows|goal))?$/.exec(hash||'');
   if(!match||match[1]!=='history'&&match[2])return {page:'overview',tab:null,hash:'#/overview'};
   const page=match[1],tab=page==='history'?(match[2]||'trend'):null;
   return {page,tab,hash:'#/'+page+(tab?'/'+tab:'')};
@@ -3497,6 +3504,7 @@ function showPage(id,options={}){
     else if(id==='cn')renderRegion('cn');
     else if(id==='us'){renderRegion('us');try{renderUsStockPanel();}catch(e){}}
     else if(id==='au')renderRegion('au');
+    else if(id==='analysis')PortfolioAnalysis.render();
     else if(id==='history')renderHistory();
     else if(id==='news')renderNewsPage();
     else if(id==='fx')renderFXPage();
@@ -5644,15 +5652,19 @@ async function fetchIntlGoldCnyPerGram(){
  * 日/夜盘优先 AU9999；休市或国内源失败时用国际金价×USD/CNY 折算，无需手填。
  */
 function isCcbGold(p){return p.type==='gold'&&/建行|建设银行|CCB/i.test((p.account||'')+' '+(p.name||''));}
+function ccbRegularBreak(now=Date.now()){
+  return typeof LedgerSafety!=='undefined'&&LedgerSafety.ccbClosed(now);
+}
 let ccbGoldPending=null;
 function goldQuoteStatus(p,now=Date.now()){
   const q=p?.goldQuote,at=Date.parse(q?.quoteAt||'');
   if(q?.source!=='ccb_redemption'||q.price!==p.goldPrice||!Number.isFinite(at))return '历史估值 · 来源未核实（非建行报价）';
+  if(ccbRegularBreak(now))return '建行赎回价 · 常规休市，按最后报价暂估'+(p.goldQuoteFailedAt?'（最近刷新失败）':'');
   return p.goldQuoteFailedAt||now-at>180000?'建行赎回价 · 已过期，保留最后有效报价':'建行赎回价 · 最新可用报价';
 }
 function goldQuoteDescription(p){
   const q=p?.goldQuote,verified=q?.source==='ccb_redemption'&&q.price===p.goldPrice;
-  return goldQuoteStatus(p)+(verified?' · 报价 '+q.quoteAt.replace('T',' ').replace('+08:00','')+'（北京时间） · 来源：建设银行官网':'')+' · 每60秒尝试刷新';
+  return goldQuoteStatus(p)+(verified?' · 报价 '+q.quoteAt.replace('T',' ').replace('+08:00','')+'（北京时间） · 来源：建设银行官网':'')+(isCcbGold(p)?' · 常规交易时间为周一至周五 09:10–22:30，节假日以建行公告为准':'');
 }
 function goldUnitQuoteHtml(p){
   if(p.type!=='gold')return '';
@@ -5692,7 +5704,7 @@ function updateGoldChip(){
   const el=document.getElementById('fc-gold'),chip=document.getElementById('gold-price-chip');
   if(!el)return;
   const g=D.products.find(isCcbGold);
-  el.textContent=g?.goldPrice>0?'¥'+Number(g.goldPrice).toFixed(2)+'/g'+(goldQuoteStatus(g).includes('最新')?'':' · 过期'):'待获取';
+  el.textContent=g?.goldPrice>0?'¥'+Number(g.goldPrice).toFixed(2)+'/g'+(goldQuoteStatus(g).includes('休市')?' · 休市':goldQuoteStatus(g).includes('最新')?'':g.goldQuote?.source==='ccb_redemption'?' · 过期':' · 待核实'):'待获取';
   if(chip){chip.title=g?goldQuoteDescription(g):'建行黄金积存赎回价 · 待获取';chip.setAttribute('aria-label',el.textContent+' · '+chip.title);}
 }
 async function refreshGoldChip(){
@@ -5779,6 +5791,7 @@ function refreshCurrentView(){
   const id=p.id.replace('page-','');
   if(id==='overview'){renderOverview();return;}
   if(id==='cn'||id==='us'||id==='au'){renderRegion(id);return;}
+  if(id==='analysis'){PortfolioAnalysis.render();return;}
   if(id==='history'){renderHistory();return;}
   if(id==='news'){renderNewsPage();return;}
   if(id==='fx'){renderFXPage();return;}
@@ -6279,6 +6292,7 @@ function takeSnapshot(){
   const next={...D,navHistory:D.navHistory.slice()};if(idx>=0)next.navHistory[idx]=entry;else next.navHistory.push(entry);
   try{persistMovementLedger(next);}catch(error){calculationMessage(error.message);return;}renderSidebar();
   if(document.getElementById('page-history')?.classList.contains('active'))renderHistory();
+  if(document.getElementById('page-analysis')?.classList.contains('active'))PortfolioAnalysis.render();
   if(document.getElementById('page-overview')?.classList.contains('active'))renderOverviewDashboard();
   showToast({message:'今日快照已记录',type:'success'});
   const btn=document.getElementById('snap-btn');
@@ -7046,7 +7060,7 @@ function refreshValuationNotice(){
   const state=valuationStatus();
   const warnings=[];
   if(calculationStorageReadFailed)warnings.push('本机账本读取失败，自动保存已暂停。请先导入可用备份，避免覆盖原始记录。');
-  const goldQuality=LedgerSafety.snapshotQuality(D.products);if(goldQuality.estimated)warnings.push('黄金包含过期或未核实报价，当前按保留价格暂估；新快照会记录该状态。');
+  const goldQuality=LedgerSafety.snapshotQuality(D.products);if(goldQuality.estimated)warnings.push(ccbRegularBreak()&&!goldQuality.unverifiedCount?'建行积存金常规休市，按最后赎回报价暂估。':'黄金包含过期或未核实报价，当前按保留价格暂估；新快照会记录该状态。');
   if(!state.complete)warnings.push('估值不完整：'+state.missing.length+' 条资产缺少有效价格、合同参数或汇率。总览仅为已知部分，暂不能记录完整快照或计算收益。');
   const ambiguous=D.products.filter(p=>p.region==='us'&&p.type==='cash'&&p.currency==='CNY'&&looksLikeUsdBrokerCash(p)).length;
   if(ambiguous)warnings.push(ambiguous+' 条现金的名称可能指美元，但登记为人民币；本次严格按已填币种计算，请核对。');

@@ -26,11 +26,15 @@
   for(const k of ['settings','goal','fx','usAccountMeta'])if(raw[k]!=null&&!object(raw[k]))throw Error(k+' 格式无效');
   return 'ledger';
  }
- function snapshotQuality(products,now=Date.now()){
-  const quotes=products.filter(p=>p.type==='gold'&&Number(p.grams)>0).map(p=>{const q=p.goldQuote,verified=q?.source==='ccb_redemption'&&q.price===p.goldPrice,at=verified?Date.parse(q.quoteAt):NaN,known=Number.isFinite(at)&&at<=now+60000;return{productId:p.id,type:'gold',price:p.goldPrice,source:known?q.source:'unverified',sourceName:known?'建设银行黄金积存赎回价':'历史 / 手动估值，来源未核实',quoteAt:known?q.quoteAt:null,fetchedAt:known?q.fetchedAt||null:null,failedAt:p.goldQuoteFailedAt||null,status:!known?'unverified':p.goldQuoteFailedAt||now-at>180000?'stale':'fresh'};});
-  return{version:1,coverage:'gold',estimated:quotes.some(q=>q.status!=='fresh'),staleCount:quotes.filter(q=>q.status==='stale').length,unverifiedCount:quotes.filter(q=>q.status==='unverified').length,quotes};
+ function ccbClosed(now=Date.now()){
+  const bj=new Date(now+28800000),day=bj.getUTCDay(),minutes=bj.getUTCHours()*60+bj.getUTCMinutes();
+  return day===0||day===6||minutes<550||minutes>=1350;
  }
- function snapshotLabel(snap){const q=snap.quoteQuality;if(!q)return Number(snap.byType?.gold)>0?'黄金行情时点未记录':'';return q.staleCount?'含过期金价':q.unverifiedCount?'含未核实金价':q.quotes.length?'建行金价时点已记录':'';}
- function snapshotDetail(snap){return(snap.quoteQuality?.quotes||[]).map(q=>q.sourceName+' · ¥'+q.price+'/克 · '+(q.quoteAt?'报价 '+q.quoteAt.replace('T',' ').replace('+08:00','')+'（北京时间）':'报价时间未核实')+' · '+({fresh:'保存时最新可用',stale:'保存时已过期',unverified:'来源未核实'}[q.status])).join('；');}
- root.LedgerSafety={signature,create,validateImport,snapshotQuality,snapshotLabel,snapshotDetail};
+ function snapshotQuality(products,now=Date.now()){
+  const quotes=products.filter(p=>p.type==='gold'&&Number(p.grams)>0).map(p=>{const q=p.goldQuote,verified=q?.source==='ccb_redemption'&&q.price===p.goldPrice,at=verified?Date.parse(q.quoteAt):NaN,known=Number.isFinite(at)&&at<=now+60000;return{productId:p.id,type:'gold',price:p.goldPrice,source:known?q.source:'unverified',sourceName:known?'建设银行黄金积存赎回价':'历史 / 手动估值，来源未核实',quoteAt:known?q.quoteAt:null,fetchedAt:known?q.fetchedAt||null:null,failedAt:p.goldQuoteFailedAt||null,status:!known?'unverified':ccbClosed(now)?'closed':p.goldQuoteFailedAt||now-at>180000?'stale':'fresh'};});
+  return{version:1,coverage:'gold',estimated:quotes.some(q=>q.status!=='fresh'),closedCount:quotes.filter(q=>q.status==='closed').length,staleCount:quotes.filter(q=>q.status==='stale').length,unverifiedCount:quotes.filter(q=>q.status==='unverified').length,quotes};
+ }
+ function snapshotLabel(snap){const q=snap.quoteQuality;if(!q)return Number(snap.byType?.gold)>0?'黄金行情时点未记录':'';return q.staleCount?'含过期金价':q.unverifiedCount?'含未核实金价':q.closedCount?'含休市参考金价':q.quotes.length?'建行金价时点已记录':'';}
+ function snapshotDetail(snap){return(snap.quoteQuality?.quotes||[]).map(q=>q.sourceName+' · ¥'+q.price+'/克 · '+(q.quoteAt?'报价 '+q.quoteAt.replace('T',' ').replace('+08:00','')+'（北京时间）':'报价时间未核实')+' · '+({closed:'保存时为常规休市，采用最后报价暂估',fresh:'保存时最新可用',stale:'保存时已过期',unverified:'来源未核实'}[q.status])).join('；');}
+ root.LedgerSafety={ccbClosed,signature,create,validateImport,snapshotQuality,snapshotLabel,snapshotDetail};
 })(typeof globalThis!=='undefined'?globalThis:this);
