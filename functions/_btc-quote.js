@@ -11,19 +11,19 @@ const providers = [
 ];
 
 export async function fetchBtcUsd(request = fetch, now = Date.now) {
-  for (const [source, url, parse] of providers) {
+  const seen=await Promise.all(providers.map(async ([source,url,parse])=>{
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 2500);
     try {
       const response = await request(url, {
         signal: controller.signal, headers: { Accept: 'application/json', 'Cache-Control': 'no-cache' },
       });
-      if (!response.ok) continue;
+      if (!response.ok) return null;
       const row = parse(await response.json());
-      if (!row) continue;
+      if (!row) return null;
       const [raw, quoteAt, pct] = row;
       const usd = Number(raw), age = now() - quoteAt;
-      if (!(usd > 1000 && usd < 10000000) || !Number.isFinite(age) || age < -15000 || age > 120000) continue;
+      if (!(usd > 1000 && usd < 10000000) || !Number.isFinite(age) || age < -15000 || age > 120000) return null;
       const change = pct == null || pct === '' ? NaN : Number(pct);
       return { pair: 'BTC/USD', usd, source, quoteAt, change24hPct: Number.isFinite(change) ? change : null };
     } catch {
@@ -31,6 +31,14 @@ export async function fetchBtcUsd(request = fetch, now = Date.now) {
     } finally {
       clearTimeout(timer);
     }
-  }
-  return null;
+  }));
+  const ticks=seen.filter(q=>q&&now()-q.quoteAt<=120000).sort((a,b)=>a.usd-b.usd);
+  if(ticks.length<2)return ticks[0]||null;
+  // Reject a lone outlier. When two fresh sources disagree, keep the last known
+  // price in the UI rather than choosing an arbitrary venue.
+  const agrees=(a,b)=>Math.abs(a.usd-b.usd)/Math.min(a.usd,b.usd)<=.01;
+  const valid=ticks.filter(q=>ticks.some(other=>other!==q&&agrees(q,other)));
+  if(!valid.length)return null;
+  const best=valid.length===3?valid[1]:valid.slice().sort((a,b)=>b.quoteAt-a.quoteAt)[0];
+  return {...best,confirmedBy:valid.map(q=>q.source),discarded:ticks.length-valid.length};
 }

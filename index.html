@@ -1060,6 +1060,7 @@ body.light .topbar,body:not(.light) .topbar{background:var(--bg-card)}
 <link rel="stylesheet" href="portfolio-analysis.css">
 <script src="portfolio-metrics.js"></script>
 <script src="index-weights.js"></script>
+<script src="wealth-insights.js"></script>
 <script src="portfolio-analysis.js"></script>
 </head>
 <body>
@@ -1174,6 +1175,7 @@ body.light .topbar,body:not(.light) .topbar{background:var(--bg-card)}
 
             </div>
           </div>
+          <section id="wi-home" aria-label="收益与风险"></section>
           <div class="term-nav-chart">
             <div class="nav-chart-wrap"><canvas id="chart-ov"></canvas><p id="ov-trend-empty" class="privacy-note" hidden>至少记录两条快照后显示趋势</p></div>
             <div class="term-nav-chart-foot">
@@ -1207,7 +1209,7 @@ body.light .topbar,body:not(.light) .topbar{background:var(--bg-card)}
             </div>
           </div>
           <div class="term-alloc-card">
-            <div class="card-title"><i class="ti ti-chart-pie"></i> 地区分布</div>
+            <div class="card-title"><i class="ti ti-chart-pie"></i> 账户分布</div>
             <div class="term-alloc-row">
               <div class="ov-donut-wrap ov-pie-canvas"><canvas id="chart-alloc-region"></canvas></div>
               <div class="ov-pie-legend" id="ov-alloc-legend"></div>
@@ -1220,6 +1222,7 @@ body.light .topbar,body:not(.light) .topbar{background:var(--bg-card)}
               <div class="ov-pie-legend" id="ov-liq-legend"></div>
             </div>
           </div>
+          <section id="wi-strip" aria-label="资产体检与快捷操作"></section>
           <div class="visually-hidden" aria-hidden="true">
             <div id="ov-liq-card"></div>
             <div id="ov-mile-body">
@@ -2648,6 +2651,7 @@ function commitLiveQuotePrice(prev,next,force){
 let __ovLiveDirty=false,__ovLiveFlushTimer=null;
 /** 行情微调时更新顶部、持仓数据与趋势，保留筛选控件和图表实例 */
 function patchOverviewLive(){
+  if(typeof PortfolioAnalysis!=='undefined')PortfolioAnalysis.dashboard?.();
   if(typeof renderValuationExplanation==='function')renderValuationExplanation();
   maybeRollAuWeeklyCompound();
   const cny=totalCNY(),usd=fromCNY(cny,'USD'),aud=fromCNY(cny,'AUD');
@@ -5560,12 +5564,13 @@ function formatBtcUsd(n){
 function renderBtcTicker(){
   const bar=document.getElementById('topbar-btc'),q=knownBtcQuote(D.btcQuote)?D.btcQuote:null;
   const stale=q&&!freshBtcQuote(q);
-  const status=stale?'已过期':btcFailed?'刷新失败':q?btcTime(q,true):btcRequest?'刷新中':'待更新';
+  const status=stale?'已过期':btcFailed?'刷新失败':q?(q.confirmedBy?.length>1?'':'单源 ')+btcTime(q,true):btcRequest?'刷新中':'待更新';
   const price=q?formatBtcUsd(q.usd):'—';
   const pct=q?.change24hPct;
   const change=Number.isFinite(pct)?(pct>=0?'+':'')+pct.toFixed(2)+'%':'';
   const cny=q?'≈ ¥'+Math.round(q.usd*FX_RATES.USD_TO_CNY).toLocaleString('zh-CN'):'';
-  const info=q?[BTC_SOURCES[q.source],btcTime(q)+' 北京时间',cny,change?'24h '+change:''].filter(Boolean).join(' · '):'暂未取得有效美元报价';
+  const check=q?.confirmedBy?.length>1?q.confirmedBy.length+' 源核验'+(q.discarded?'，已剔除异常报价':''):'单源参考';
+  const info=q?[BTC_SOURCES[q.source],check,btcTime(q)+' 北京时间',cny,change?'24h '+change:''].filter(Boolean).join(' · '):'暂未取得有效美元报价';
   if(bar){
     const label=bar.querySelector('.fx-chip-pair');
     if(label)label.textContent='BTC/USD · '+status;
@@ -5953,8 +5958,12 @@ function snapshotBreakdown(){
   const keys=['cash','fund_cn','gold','stock_us','term_deposit','in_transit','other'];
   const byType=Object.fromEntries(keys.map(k=>[k,0]));
   for(const row of buildOverviewHoldingRows(D.products,valuationContext(),usManualIdleUsd)){
-    const k=keys.includes(row.type)?row.type:'other';
-    byType[k]=WealthMath.sum([byType[k],row.valuation.complete?row.valuation.cny:0]);
+    if(!row.valuation.complete)continue;
+    const pieces=typeof WealthInsights!=='undefined'?WealthInsights.parts(row.product,row.valuation):[[row.type,row.valuation.cny]];
+    for(const [type,amount] of pieces){
+      const k=keys.includes(type)?type:'other';
+      byType[k]=WealthMath.sum([byType[k],amount]);
+    }
   }
   return{
     cny:totalCNY(),
@@ -5973,7 +5982,7 @@ function renderPieLegend(el,parts,cny){
   el.innerHTML=parts.map(p=>`<div class="ov-pie-leg-row"><span class="ov-pie-leg-dot" style="background:${p.bg}"></span><span class="ov-pie-leg-name">${escOvHtml(p.l)}</span><span class="ov-pie-leg-val">${(p.d/cny*100).toFixed(1)}% · ${fc(p.d,'CNY',0)}</span></div>`).join('');
 }
 function applyDayChartPalette(parts){
-  const colors={'中国':'#7299cf','美国':'#559caa','澳洲':'#9286b4','未标地区':'#828b9b','现金 / 活期':'#828b9b','在途 / 暂估':'#9286b4','定期 / 锁定':'#7299cf','投资类':'#559caa'};
+  const colors={'股票 / 金融':'#559caa','中国':'#7299cf','美国':'#559caa','澳洲':'#9286b4','未标地区':'#828b9b','现金 / 活期':'#828b9b','在途 / 暂估':'#9286b4','定期 / 锁定':'#7299cf','投资类':'#559caa'};
   for(const part of parts){if(colors[part.l])part.bg=part.bd=colors[part.l];}
 }
 function upsertOvDonutChart(ref,canvas,labels,data,bgColors,bdColors,cny){
@@ -6015,6 +6024,7 @@ function destroyOvDashCharts(){
   if(ovDashChartLiq){try{ovDashChartLiq.destroy();}catch(e){}ovDashChartLiq=null;}
 }
 function renderOverviewDashboard(){
+  if(typeof PortfolioAnalysis!=='undefined')PortfolioAnalysis.dashboard?.();
   try{renderMajorEventsWatch();}catch(e){console.error('renderMajorEventsWatch',e);}
   const elI=document.getElementById('ov-insights');
   const mileFirst=document.getElementById('mile-first-val');
@@ -6081,7 +6091,7 @@ function renderOverviewDashboard(){
   const misc=Math.max(0,cny-assigned);
   const regParts=[];
   if(rCn>0.01)regParts.push({l:'中国',d:rCn,bg:'rgba(96,165,250,.55)',bd:'rgba(96,165,250,.35)'});
-  if(rUs>0.01)regParts.push({l:'美国',d:rUs,bg:'rgba(201,162,39,.55)',bd:'rgba(201,162,39,.35)'});
+  if(rUs>0.01)regParts.push({l:'股票 / 金融',d:rUs,bg:'rgba(201,162,39,.55)',bd:'rgba(201,162,39,.35)'});
   if(rAu>0.01)regParts.push({l:'澳洲',d:rAu,bg:'rgba(167,139,250,.55)',bd:'rgba(167,139,250,.35)'});
   if(misc>0.01)regParts.push({l:'未标地区',d:misc,bg:'rgba(107,114,128,.45)',bd:'rgba(107,114,128,.25)'});
   applyDayChartPalette(regParts);
@@ -6288,7 +6298,8 @@ function takeSnapshot(){
   const payload=snapshotBreakdown();
   const idx=D.navHistory.findIndex(n=>n.date===d);
   const quoteQuality=LedgerSafety.snapshotQuality(D.products);
-  const entry={date:d,...payload,complete:true,estimated:quality.estimated.length>0||quoteQuality.estimated,quoteQuality,calculationVersion:3,timeZone:D.settings?.accountingTimeZone||'Asia/Shanghai',recordedAt:new Date().toISOString()};
+  const report=typeof WealthInsights==='undefined'?undefined:WealthInsights.capture(currentIntelligenceRows(),D,d);
+  const entry={date:d,...payload,report,complete:true,estimated:quality.estimated.length>0||quoteQuality.estimated,quoteQuality,calculationVersion:3,timeZone:D.settings?.accountingTimeZone||'Asia/Shanghai',recordedAt:new Date().toISOString()};
   const next={...D,navHistory:D.navHistory.slice()};if(idx>=0)next.navHistory[idx]=entry;else next.navHistory.push(entry);
   try{persistMovementLedger(next);}catch(error){calculationMessage(error.message);return;}renderSidebar();
   if(document.getElementById('page-history')?.classList.contains('active'))renderHistory();
@@ -6937,7 +6948,7 @@ function importData(input){
       if(!candidate.goal||!(Number(candidate.goal.amount)>0))candidate.goal={amount:0,currency:'CNY',label:'存款目标'};
     }
     ledgerStore.backup();
-    ledgerStore.write(candidate);D=candidate;calculationStorageReadFailed=false;committed=true;
+    ledgerStore.write(candidate);D=candidate;calculationStorageReadFailed=false;committed=true;try{localStorage.removeItem('lee_reports_day_v1');}catch{}
     if(typeof CloudSyncUI!=='undefined')CloudSyncUI.changed();
     refreshAfterMovement();maybeShowHttpDataTip();
     showToast({message:(kind==='v2'?'已导入 '+count+' 条资产':'导入成功，NAV历史已合并')+'；导入前账本已自动备份',type:'success',duration:4000});
@@ -6948,7 +6959,7 @@ function exportPreImportBackup(){
   const raw=localStorage.getItem(SK+'_before_import_latest');if(!raw)return calculationMessage('暂无导入前备份');
   const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([raw],{type:'application/json'}));a.download='LEEsWealth_before_import_'+today()+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);
 }
-function clearAll(){if(!confirm(typeof CloudSyncUI!=='undefined'&&CloudSyncUI.isConnected()?'确定清空账本？此操作会同步到其他设备，请先导出备份。':'确定清空所有数据？'))return;calculationStorageReadFailed=false;D=WealthMath.migrate(blank());save();renderOverview();renderSidebar();maybeShowHttpDataTip();showToast({message:'已清空本地账本',type:'info',duration:2800});}
+function clearAll(){if(!confirm(typeof CloudSyncUI!=='undefined'&&CloudSyncUI.isConnected()?'确定清空账本？此操作会同步到其他设备，请先导出备份。':'确定清空所有数据？'))return;calculationStorageReadFailed=false;D=WealthMath.migrate(blank());try{localStorage.removeItem('lee_reports_day_v1');}catch{}save();renderOverview();renderSidebar();maybeShowHttpDataTip();showToast({message:'已清空本地账本',type:'info',duration:2800});}
 
 // Day and night presentation preferences are separate from the asset ledger.
 function syncThemeButton(){
@@ -7062,6 +7073,8 @@ function refreshValuationNotice(){
   if(calculationStorageReadFailed)warnings.push('本机账本读取失败，自动保存已暂停。请先导入可用备份，避免覆盖原始记录。');
   const goldQuality=LedgerSafety.snapshotQuality(D.products);if(goldQuality.estimated)warnings.push(ccbRegularBreak()&&!goldQuality.unverifiedCount?'建行积存金常规休市，按最后赎回报价暂估。':'黄金包含过期或未核实报价，当前按保留价格暂估；新快照会记录该状态。');
   if(!state.complete)warnings.push('估值不完整：'+state.missing.length+' 条资产缺少有效价格、合同参数或汇率。总览仅为已知部分，暂不能记录完整快照或计算收益。');
+  if(D.dcaState?.estimated)warnings.push('个人定投按本金暂估，首次对账后拆分现金和基金。');
+  if(D.products.some(p=>p.type==='fund_cn'&&p.fundQuoteType==='estimate'&&p.fundShares>0))warnings.push('基金包含估算净值。');
   const ambiguous=D.products.filter(p=>p.region==='us'&&p.type==='cash'&&p.currency==='CNY'&&looksLikeUsdBrokerCash(p)).length;
   if(ambiguous)warnings.push(ambiguous+' 条现金的名称可能指美元，但登记为人民币；本次严格按已填币种计算，请核对。');
   const transitCount=D.products.filter(p=>p.type==='in_transit').length;if(transitCount)warnings.push(transitCount+' 笔汇款在途，按汇出净额暂估，未计入可用现金。');

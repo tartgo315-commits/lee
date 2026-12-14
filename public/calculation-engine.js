@@ -118,6 +118,7 @@
       }
       amount=quantity*price;
       if(type==='gold'){const q=p.goldQuote,at=Date.parse(q?.quoteAt||'');estimated=q?.source!=='ccb_redemption'||q.price!==price||!Number.isFinite(at)||!!p.goldQuoteFailedAt||(context.now?new Date(context.now).getTime():Date.now())-at>180000;}
+      if(type==='fund_cn'&&p.fundQuoteType==='estimate')estimated=true;
       if(type==='stock_us'&&(p.quoteReference===true||context.quoteMeta?.get(stockIdentity(p).ticker)?.source==='cache'))estimated=true;
     }else{amount=number(p.amount);currency=p.currency||'CNY';if(type==='in_transit'||p.dcaEstimated===true)estimated=true;}
     const rate=fxRate(currency,fx);

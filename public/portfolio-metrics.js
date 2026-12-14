@@ -4,7 +4,7 @@
 const m=root.WealthMath;
 const sum=(list,fn)=>list.reduce((a,v)=>a+fn(v),0);
 const ticker=p=>m.stockIdentity(p).ticker;
-const group=t=>['VOO','IVV','IVV.AX','SPY'].includes(t)?'sp':['QQQM','NDQ.AX','QQQ'].includes(t)?'nd':'';
+const group=t=>['VOO','IVV','IVV.AX','SPY','016452'].includes(t)?'sp':['QQQM','NDQ.AX','QQQ','017641'].includes(t)?'nd':'';
 function attribution(rows,context){
   const positions=[],exposure={};
   let missing=0;
@@ -44,13 +44,19 @@ function normalize(source){
 }
 function overlap(rows,sources){
   const sp=normalize(sources.sp),nd=normalize(sources.nd),funds=new Map(),direct=new Map();
-  let total=0,missing=0;
+  let total=0,missing=0,unsplit=0;
+  const add=(id,value)=>{if(!(value>0))return;const map=group(id)?funds:direct;map.set(id,(map.get(id)||0)+value);total+=value;};
   for(const {product:p,valuation:v} of rows){
-    if(p.type!=='stock_us'||!(p.shares>0))continue;
+    if(p.dcaSlot&&p.type==='other'&&!p.dcaEstimated){
+      const amount=p.dcaFunds??v.amount;
+      if(p.dcaNd==null||p.dcaNd>amount||p.dcaNd<0){unsplit+=amount;continue;}
+      add('017641',p.dcaNd);add('016452',m.sum([amount,-p.dcaNd]));continue;
+    }
+    const fund=p.type==='fund_cn'&&group(String(p.fundCode));
+    if(!fund&&(p.type!=='stock_us'||!(p.shares>0)))continue;
     if(!v.complete){missing++;continue;}
-    const symbol=ticker(p),id=symbol==='GOOGL'?'GOOG':symbol;
-    const map=group(id)?funds:direct;
-    map.set(id,(map.get(id)||0)+v.cny);total+=v.cny;
+    const symbol=fund?String(p.fundCode):ticker(p);
+    add(symbol==='GOOGL'?'GOOG':symbol,v.cny);
   }
   const list=[...funds].map(([name,value])=>({name,value,group:group(name)}));
   const amount=g=>sum(list.filter(f=>f.group===g),f=>f.value);
@@ -63,7 +69,7 @@ function overlap(rows,sources){
     if(s+n+d>0)companies.push({name,sp:s,nd:n,direct:d,total:s+n+d});
   }
   const pairs=list.flatMap((f,i)=>list.slice(i+1).map(t=>({a:f.name,b:t.name,ratio:f.group===t.group?1:shared})));
-  return {list,sp:a,nd:b,total,missing,common,shared,pairs,companies:companies.sort((a,b)=>b.total-a.total)};
+  return {list,unsplit,sp:a,nd:b,total,missing,common,shared,pairs,companies:companies.sort((a,b)=>b.total-a.total)};
 }
 function series(data,asOf,current){
   const byDate=new Map();
@@ -131,56 +137,136 @@ function projection(input){
 }
 // The budget measures capacity. Only explicit statement balances can change the ledger.
 const slots=['A','B'];
-function dcaBudget(plan){
-  const {daily,annual}=projection(plan);
-  const perAccount=daily/2,principal=10000;
-  const equal=plan.plans.every(p=>!p.active||p.accounts===2);
-  return {daily,annual,principal,left:m.round(principal-annual),
-    perAccount:equal?perAccount:null,days:equal&&daily>0?Math.floor(principal*100/Math.round(daily*100)):null};
+function dcaRate(plan,i){
+  if(!plan)return 20;
+  const active=plan.plans.filter(p=>p.active);
+  if(active.some(p=>p.accounts>2))return null;
+  return m.sum(active.filter(p=>p.accounts===2||(p.slot||'A')===slots[i]).map(p=>p.amount));
 }
-function dcaSummary(rows){
+function dcaBudget(plan,capital=[5000,5000]){
+  const {daily,annual}=projection(plan),principal=m.sum(capital);
+  const rates=slots.map((_,i)=>dcaRate(plan,i));
+  const leftByAccount=rates.map((v,i)=>v==null?null:m.sum([capital[i],-v*plan.days]));
+  const days=rates.includes(null)?[]:rates.flatMap((v,i)=>v>0?[Math.floor(Math.max(0,Math.round(capital[i]*100))/Math.round(v*100))]:[]);
+  return {daily,annual,principal,left:m.round(principal-annual),leftByAccount,
+    perAccount:rates[0]===rates[1]?rates[0]:null,days:days.length?Math.min(...days):null};
+}
+const validAmount=v=>Number.isFinite(v)&&v>=0&&v<=1e10&&m.round(v)===v;
+function dcaSummary(rows,plan){
   if(!Array.isArray(rows)||rows.length!==2)throw Error('请填写两个个人账户。');
-  const accounts=rows.map(({cash,funds,pending},i)=>{
-    if(![cash,funds,pending].every(v=>Number.isFinite(v)&&v>=0&&v<=1e10&&m.round(v)===v))
+  const accounts=rows.map(({cash,funds,pending,principal=5000,nd=null,ndCost=null,spCost=null},i)=>{
+    if(![cash,funds,pending].every(validAmount)||!validAmount(Math.abs(principal)))
       throw Error('请核对个人 '+slots[i]+' 的现金、市值和待确认金额，最多填两位小数。');
-    const total=m.sum([cash,funds,pending]);
-    return {cash,funds,pending,total,days:Math.floor(cash/20),gain:m.round(total-5000)};
+    if(nd!==null&&(!validAmount(nd)||nd>funds)||[ndCost,spCost].some(v=>v!==null&&(!validAmount(v)||nd===null)))
+      throw Error('请核对个人 '+slots[i]+' 的明细。017641 市值不得超过合计，成本须与市值一起填。');
+    const total=m.sum([cash,funds,pending]),daily=dcaRate(plan,i);
+    return {cash,funds,pending,principal,nd,ndCost,spCost,total,
+      days:daily>0?Math.floor(Math.round(cash*100)/Math.round(daily*100)):null,gain:m.sum([total,-principal])};
   });
-  const total=m.sum(accounts.map(a=>a.total));
-  return {accounts,total,cash:m.sum(accounts.map(a=>a.cash)),gain:m.round(total-10000)};
+  const total=m.sum(accounts.map(a=>a.total)),principal=m.sum(accounts.map(a=>a.principal));
+  return {accounts,total,principal,cash:m.sum(accounts.map(a=>a.cash)),gain:m.sum([total,-principal])};
 }
-function dcaSave(data,rows,{date,id,timestamp}){
-  const prior=data.dcaState||null,opening=!prior,changes=[];
+// Cash movements already saved through the main ledger must not be recorded twice.
+function dcaPosition(data){
+  const state=data.dcaState,amounts=state?.accounts?.map(a=>a.principal??5000)||[5000,5000];
+  const cash=state?.accounts?.map(a=>a.cash)||[0,0];
+  const log=(data.movementLog||[]).filter(e=>!e.reversedAt);
+  const head=log.findLastIndex(e=>e.changes?.some(c=>c.ref==='s:dcaState'));
+  const adjustments=[0,0];
+  if(state?.accounts&&head>=0)for(const e of log.slice(head+1)){
+    for(const c of e.changes||[]){
+      const i=slots.indexOf(c.before?.dcaSlot);
+      if(i<0||c.before.type!=='cash'||c.after?.type!=='cash'||c.before.amount!==cash[i])continue;
+      if(!['transfer','deposit','withdrawal','expense','interest','transfer_pending','transfer_received','transfer_refund'].includes(e.kind))continue;
+      const change=m.sum([c.after.amount,-c.before.amount]);
+      if(e.kind!=='interest'){
+        amounts[i]=m.sum([amounts[i],change]);
+        adjustments[i]=m.sum([adjustments[i],change]);
+      }
+      cash[i]=c.after.amount;
+    }
+  }
+  return {amounts,cash,adjustments};
+}
+function dcaReconcile(data,rows,options={}){
+  const pos=dcaPosition(data);
+  const changes=[],adjust=options.adjust||[0,0];
+  if(!Array.isArray(adjust)||adjust.length!==2||adjust.some(v=>!validAmount(Math.abs(v))||!Number.isFinite(v)))throw Error('本金变动请填人民币金额，最多两位小数。');
+  let flow=null;
+  if(adjust.some(v=>v!==0)){
+    const delta=m.sum(adjust),ref=options.funding;
+    if(!ref)throw Error('请选择本次本金变动的来源或去向。');
+    if(ref==='external'){
+      if(adjust[0]*adjust[1]<0)throw Error('外部转入和取出请分开登记。');
+      const when=options.flowDate;
+      if(m.dayIndex(when)===null||when>options.date||when<data.dcaState?.date)throw Error('资金日期应在上次记录和本次对账之间。');
+      flow={id:'movement:'+options.id,movementId:options.id,date:when,type:delta>0?'deposit':'withdrawal',currency:'CNY',amount:Math.abs(delta),fxToCny:1,note:'定投账户外部本金变动',account:'个人定投'};
+    }else if(ref!=='booked'){
+      const src=data.products.find(p=>'p:'+p.id===ref&&p.currency==='CNY'&&p.type==='cash'&&!p.dcaSlot);
+      if(!src||!validAmount(src.amount)||!validAmount(m.sum([src.amount,-delta])))throw Error('转账账户无效或余额不足。');
+      if(delta)changes.push({ref,before:src,after:{...src,amount:m.sum([src.amount,-delta])}});
+    }
+  }
+  const result=dcaSummary(rows.map((a,i)=>({...a,principal:m.sum([pos.amounts[i],adjust[i]])})),data.investmentPlan);
+  return {result,changes,flow,adjust,pos};
+}
+function dcaSave(data,rows,options){
+  const {date,id,timestamp}=options,prior=data.dcaState||null,opening=!prior;
   if(!id||!timestamp||m.dayIndex(date)===null||date<prior?.date)throw Error('请核对对账日期。');
   if(opening!==(rows===null))throw Error('账户状态已变化，请重新打开定投计划。');
-  const accounts=opening?null:dcaSummary(rows).accounts;
+  const {result,changes,flow,adjust,pos}=opening?{changes:[],flow:null}:dcaReconcile(data,rows,options);
+  const accounts=result?.accounts||null;
   const tagged=data.products.filter(p=>p.dcaSlot);
   if(tagged.length!==(opening?0:prior.estimated?2:4))throw Error('关联项目数量有变，请先检查中国区定投账户。');
   let nextId=Math.max(Number(data.nextId)||1,...data.products.map(p=>(Number(p.id)||0)+1));
   slots.forEach((slot,i)=>{
     const account='个人定投 '+slot;
-    if(data.products.some(p=>p.account===account&&p.dcaSlot!==slot))
-      throw Error(account+' 已有其他项目，请先核对余额。');
+    if(data.products.some(p=>p.account===account&&p.dcaSlot!==slot))throw Error(account+' 已有其他项目，请先核对余额。');
     for(const type of opening?['other']:['other','cash']){
       const before=tagged.find(p=>p.dcaSlot===slot&&p.type===type)||null;
       const value=x=>type==='cash'?x.cash:m.sum([x.funds,x.pending]);
       const exists=!opening&&(type==='other'||!prior.estimated);
       if(exists!==!!before||before&&(before.account!==account||before.currency!=='CNY'||before.region!=='cn'||
-        before.amount!==(prior.estimated?5000:value(prior.accounts[i]))))
+        before.amount!==(prior.estimated?5000:type==='cash'?pos.cash[i]:value(prior.accounts[i]))))
         throw Error(account+' 已在其他位置变更，请先核对。');
       const after={...before,id:before?.id??nextId++,region:'cn',currency:'CNY',account,dcaSlot:slot,type,
         name:opening?'定投本金暂估 · 待对账':type==='cash'?'待投现金':'基金市值及待确认款',
         amount:opening?5000:value(accounts[i]),dcaEstimated:opening,createdAt:before?.createdAt||date,updatedAt:date,
         note:opening?'含已扣款部分，实际市值待核对':type==='cash'?'每月在定投计划中对账':'两只基金合计，含待确认 '+accounts[i].pending.toFixed(2)+' 元'};
+      if(!opening&&type==='other'){
+        after.dcaFunds=accounts[i].funds;after.dcaPending=accounts[i].pending;after.dcaNd=accounts[i].nd;
+      }
       changes.push({ref:'p:'+after.id,before,after});
     }
   });
   const state={date,estimated:opening,accounts};
-  if(JSON.stringify(state)===JSON.stringify(prior))throw Error('今天的相同余额已保存。');
+  if(prior?.date===date&&prior.accounts&&JSON.stringify(accounts)===JSON.stringify(dcaSummary(prior.accounts,data.investmentPlan).accounts))
+    throw Error('今天的相同余额已保存。');
   changes.push({ref:'s:dcaState',before:prior,after:state});
-  return root.WealthMovements.apply(data,{id,date,timestamp,changes,kind:opening?'opening':'reconciliation',
-    reason:opening?'补记个人定投本金，每户 5000 元暂估，待首次对账':'个人定投月度余额对账',currency:'CNY',
-    ...(!opening?{balanceConfirmedAt:timestamp}:{}),reviewRequired:opening});
+  const W=root.WealthMovements;
+  const event={id,date,timestamp,changes,flow,kind:opening?'opening':'reconciliation',
+    reason:opening?'补记个人定投本金，每户 5000 元暂估，待首次对账':'个人定投对账'+(adjust.some(Boolean)?' · 本金变动 A '+adjust[0]+' / B '+adjust[1]+' 元':''),
+    currency:'CNY',...(!opening?{balanceConfirmedAt:timestamp,dcaAdjust:adjust}:{}),reviewRequired:opening};
+  if(!opening&&root.LedgerWorkflows){
+    const preview=W.apply(data,event);
+    for(const a of root.LedgerWorkflows.accountStatus(preview,date)){
+      if(a.region!=='cn'||!slots.some(s=>a.account==='个人定投 '+s))continue;
+      const ref='r:'+a.key;
+      changes.push({ref,before:W.read(data,ref),after:{signature:a.signature,date,verifiedAt:timestamp,note:'定投余额核对'}});
+    }
+  }
+  return W.apply(data,event);
 }
-root.PortfolioMetrics={dcaBudget,dcaSummary,dcaSave,attribution,reprice,overlap,series,drawdown,adjusted,projection};
+// Resolve an opening only after the owner identifies its origin. No rewriting old snapshots.
+function confirmOrigin(data,{id,date,timestamp,method,when}){
+  const e=(data.movementLog||[]).find(e=>e.kind==='opening'&&!e.reversedAt&&e.reviewRequired&&e.changes.some(c=>c.ref==='s:dcaState'));
+  if(!e||!['internal','external'].includes(method)||!id||!timestamp||m.dayIndex(date)===null)throw Error('请核对待处理记录和资金来源。');
+  const external=method==='external',amount=m.sum(e.changes.filter(c=>c.after?.dcaSlot).map(c=>c.after.amount));
+  if(external&&(m.dayIndex(when)===null||when>e.date))throw Error('请填写不晚于补记日的实际入金日期。');
+  const reason=external?'定投本金来自账外，补登记历史入金':'定投本金原已包含在账内，原账户已扣减，确认内部划转';
+  const changes=[{ref:'e:'+e.id,before:e,after:{...e,reviewRequired:false,resolvedBy:id,resolvedAt:timestamp}}];
+  const flow=external?{id:'movement:'+id,movementId:id,date:when,type:'deposit',currency:'CNY',amount,fxToCny:1,note:reason,account:'个人定投'}:null;
+  return root.WealthMovements.apply(data,{id,date,timestamp,changes,flow,reason,kind:'correction_resolution',relatedEventId:e.id,reviewRequired:false});
+}
+root.PortfolioMetrics={confirmOrigin,dcaRate,dcaPosition,dcaReconcile,dcaBudget,dcaSummary,dcaSave,attribution,reprice,overlap,series,drawdown,adjusted,projection};
 })(globalThis);
