@@ -58,15 +58,79 @@ function change(data,rows,state,date,base){
   }
   return {date:base.date,delta,net,gain,fx:old?fx:null,groups,other:W.sum([gain,-fx,...Object.values(groups).map(v=>-v)]),estimated:!!base.estimated||state.estimated.length>0};
 }
+// Comparisons for display only. Never confirm, rewrite, or synthesize ledger events.
+// A tracking balance is pre-flow; a legacy snapshot is treated as end of day.
+// A detailed snapshot records exactly which same-day movements it already saw.
+function estimatePeriod(data,state,date,base,tracking=false){
+  if(!state.complete||W.number(state.knownCny)==null||!base||base.complete===false||
+     W.dayIndex(base.date)==null||base.date>date||W.number(base.cny)==null||base.cny<0)return null;
+  const flows=data.cashFlows||[],log=data.movementLog||[],report=base.report;
+  if(!Array.isArray(flows)||!Array.isArray(log)||flows.some(f=>!f||W.dayIndex(f.date)==null))return null;
+  if(report&&(!Array.isArray(report.events)||!Array.isArray(report.flows)||report.flows.some(f=>!Array.isArray(f))))return null;
+  const seenFlows=new Set(tracking?data.performanceTracking?.includedFlowIds||[]:report?.flows.map(f=>f[0])||[]);
+  const seenEvents=new Set(tracking?data.performanceTracking?.movementBaselineIds||[]:report?.events||[]);
+  const inside=(day,id,seen)=>day<=date&&!seen.has(id)&&(day>base.date||day===base.date&&(tracking||!!report));
+  const selected=flows.filter(f=>inside(f.date,f.id,seenFlows));
+  const amounts=selected.map(flowValue);
+  if(amounts.includes(null))return null;
+  const net=W.sum(amounts);
+  let pending=0;
+  const added=[];
+  for(const e of log){
+    if(!live(e)||!inside(e.date,e.id,seenEvents)||!e.reviewRequired||e.kind==='trade'&&e.reviewedAt)continue;
+    pending++;
+    // Only the dedicated recurring-fund opening has a known principal.
+    // Other trades/price/cash corrections are not additional external flows.
+    if(e.kind!=='opening'||!Array.isArray(e.changes)||!e.changes.some(c=>c.ref==='s:dcaState'))continue;
+    if(flows.some(f=>f.movementId===e.id||f.id==='movement:'+e.id||e.flow?.id&&e.flow.id===f.id))continue;
+    for(const c of e.changes){
+      const p=c.after;
+      if(!c.before&&p?.dcaSlot&&p.currency==='CNY'&&W.number(p.amount)>0)added.push(p.amount);
+    }
+  }
+  const principal=W.sum(added),delta=W.sum([state.knownCny,-base.cny]);
+  return {date:base.date,opening:W.round(base.cny),delta,net,principal,count:amounts.length,pending,
+    gain:W.sum([delta,-net,-principal]),estimated:true};
+}
+function comparisons(data,state,date,history,ref,yearBase,recent,annual,perf){
+  const year=date.slice(0,4),t=data.performanceTracking;
+  const start=t?.confirmed&&W.dayIndex(t.startDate)!=null&&t.startDate<=date&&W.number(t.openingCny)!=null&&t.openingCny>=0
+    ?{date:t.startDate,cny:t.openingCny}:null;
+  const first=history.at(-1),firstYear=history.filter(s=>s.date.startsWith(year+'-')).at(-1);
+  const earliest=[firstYear,start?.date.startsWith(year+'-')?start:null].filter(Boolean).sort((a,b)=>a.date.localeCompare(b.date))[0];
+  const yBase=yearBase||(start?.date===year+'-01-01'?start:earliest);
+  function make(base,exact,mode){
+    if(!base)return null;
+    const tracking=base===start;
+    const r=estimatePeriod(data,state,date,base,tracking);
+    if(!r)return null;
+    if(exact?.gain!=null){
+      r.gain=exact.gain;r.net=exact.net;r.principal=0;
+      r.estimated=!!exact.estimated||!!r.pending;
+    }
+    const partial=mode==='year'&&base!==yearBase&&!(tracking&&base.date===year+'-01-01');
+    const span=days(date,base.date);
+    const title=mode==='latest'?(span===1?'今日收益':'近'+span+'天收益'):
+      mode==='year'?(partial?'本年已记录收益':'今年收益'):'累计收益';
+    return {...r,mode,title,partial,span};
+  }
+  const exact=perf.available?{gain:perf.profit,net:W.sum([perf.deposits,-perf.withdrawals]),estimated:!!state.estimated?.length}:null;
+  const total=make(start||first,exact,'total');
+  const yearView=make(yBase,yBase===start?exact:annual,'year');
+  const latest=make(ref,recent,'latest');
+  return {latest,year:yearView,total};
+}
 function periods(data,rows,state,date,local,yearEnd){
-  const history=(data.navHistory||[]).filter(p=>p.date<date&&p.complete!==false&&W.dayIndex(p.date)!=null).sort((a,b)=>b.date.localeCompare(a.date));
+  const history=(data.navHistory||[]).filter(p=>p&&W.number(p.cny)!=null&&p.cny>=0&&p.date<date&&p.complete!==false&&W.dayIndex(p.date)!=null).sort((a,b)=>b.date.localeCompare(a.date));
   const year=Number(date.slice(0,4)),prior=year-1+'-12-31';
-  const prev=history[0],ref=local&&local.complete&&local.date<date&&(!prev||local.date>prev.date||local.date===prev.date&&local.recordedAt>prev.recordedAt)?local:prev;
+  const prev=history[0],ref=local&&local.complete&&W.number(local.cny)!=null&&local.cny>=0&&W.dayIndex(local.date)!=null&&local.date<date&&(!prev||local.date>prev.date||local.date===prev.date&&local.recordedAt>prev.recordedAt)?local:prev;
   const recent=change(data,rows,state,date,ref);
   const tracking=data.performanceTracking;
   const perf=W.performance(tracking,data.cashFlows||[],state.knownCny,date,state.complete,data.movementLog||[]);
-  const y=change(data,rows,state,date,history.find(x=>x.date===prior)||(yearEnd?.date===prior?yearEnd:local?.date===prior?local:null));
-  return {recent,daily:recent&&days(date,recent.date)===1?recent:null,annual:y?.gain??(perf.available&&tracking.startDate===year+'-01-01'?perf.profit:null),perf};
+  const yearBase=history.find(x=>x.date===prior)||[yearEnd,local].find(b=>b?.date===prior&&b.complete!==false&&W.number(b.cny)!=null&&b.cny>=0);
+  const y=change(data,rows,state,date,yearBase);
+  const display=comparisons(data,state,date,history,ref,yearBase,recent,y,perf);
+  return {display,recent,daily:recent&&days(date,recent.date)===1?recent:null,annual:y?.gain??(perf.available&&tracking.startDate===year+'-01-01'?perf.profit:null),perf};
 }
 function underlying(p){
   if(p.type==='stock_us'){

@@ -6241,7 +6241,16 @@ function openHistorySection(tab,field){
 }
 function renderHistoryPerformanceSummary(element,report,tracking){
   element.replaceChildren();
-  if(!report.available){element.textContent=report.reason;return;}
+  if(!report.available){
+    const state=valuationStatus();
+    const total=globalThis.WealthInsights?.periods(D,currentIntelligenceRows(),state,today()).display?.total;
+    if(total){
+      const line=document.createElement('p');line.className='privacy-note';
+      line.textContent=total.date+' 至今 · 累计收益估算 '+fc(total.gain,'CNY',2)+'　已记净入金 '+fc(total.net,'CNY',2)+(total.principal?'　另扣补记本金 '+fc(total.principal,'CNY',2):'')+'。仅供参考，历史更正和未记流水可能影响结果。';
+      element.append(line);
+    }
+    const message=document.createElement('p');message.className='privacy-note';message.textContent=report.reason;element.append(message);return;
+  }
   const range=document.createElement('p');range.className='privacy-note';range.textContent='核算区间 '+tracking.startDate+' 至 '+today();element.append(range);
   const metrics=document.createElement('div');metrics.className='history-result-grid';
   const rate=report.annualized.rate;

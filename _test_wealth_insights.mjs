@@ -101,3 +101,81 @@ assert.ok(tick.usd<=50100);
 assert.equal(await price([56000,50100,0]),null);
 assert.equal((await price([50000,50010,50005])).usd,50005);
 console.log('PASS BTC consensus and divergence');
+
+// Simulated irregular ledger. The comparison view never unblocks formal performance.
+const reviewed=structuredClone(opened);
+reviewed.navHistory=[{date:'2026-03-02',cny:20000},{date:'2026-12-02',cny:30000}];
+reviewed.cashFlows=[{id:'a',type:'deposit',amount:300,currency:'AUD',fxToCny:4.5,date:'2026-12-05'},
+  {id:'b',type:'withdrawal',amount:500,currency:'CNY',date:'2026-12-13'}];
+reviewed.products[0].amount=30900;
+reviewed.movementLog.push({id:'cost',kind:'correction',date:'2026-12-06',reviewRequired:true,changes:[]});
+const compare=(ledger,local,date='2026-12-14')=>I.periods(ledger,rows(ledger),info(ledger),date,local);
+const frozen=JSON.stringify(reviewed);
+const res=compare(reviewed);
+assert.equal(JSON.stringify(reviewed),frozen);
+assert.equal(res.perf.available,false);
+assert.equal(res.daily,null);
+assert.equal(res.annual,null);
+assert.equal(res.display.latest.title,'近12天收益');
+assert.equal(res.display.latest.gain,50);
+assert.equal(res.display.year.title,'本年已记录收益');
+assert.equal(res.display.year.gain,10050);
+assert.equal(res.display.year.date,'2026-03-02');
+assert.equal(res.display.total.date,'2026-12-01');
+assert.equal(res.display.total.gain,50);
+for(const r of Object.values(res.display)){
+  assert.equal(r.net,850);assert.equal(r.principal,10000);assert.ok(r.estimated);
+  assert.equal(r.gain,W.sum([40900,-r.opening,-r.net,-r.principal]));
+}
+const priorDay={date:'2026-12-13',cny:40898.25,complete:true,fx:reviewed.fx,report:I.capture(rows(reviewed),reviewed,'2026-12-13')};
+const tomorrow=compare(reviewed,priorDay).display.latest;
+assert.equal(tomorrow.title,'今日收益');
+assert.equal(tomorrow.gain,1.75);
+assert.equal(tomorrow.principal,0);
+assert.equal(tomorrow.net,0);
+assert.equal(compare(confirmed).display.total.principal,0);
+assert.equal(compare(confirmed).display.total.gain,0);
+assert.equal(compare(confirmed).display.total.net,10000);
+const linkedFlow=structuredClone(reviewed);
+linkedFlow.cashFlows.push({id:'movement:open',date:'2026-12-12',type:'deposit',currency:'CNY',amount:10000});
+assert.equal(compare(linkedFlow).display.total.principal,0);
+assert.equal(compare(linkedFlow).display.total.gain,50);
+const yearly=structuredClone(reviewed);yearly.navHistory.push({date:'2025-12-31',cny:18000});
+assert.equal(compare(yearly).display.year.gain,12050);
+assert.equal(compare(yearly).display.year.title,'今年收益');
+const reverted=V.reverse(opened,'open','now');
+assert.equal(compare(reverted).display.total.principal,0);
+assert.equal(compare(reverted).display.total.gain,0);
+const noStart={...reviewed,performanceTracking:null};
+assert.equal(compare(noStart).display.total.date,'2026-03-02');
+assert.equal(compare({...noStart,navHistory:[]}).display.total,null);
+assert.equal(I.periods(reviewed,rows(reviewed),{...info(reviewed),complete:false},'2026-12-14').display.year,null);
+assert.equal(compare({...reviewed,cashFlows:[{...reviewed.cashFlows[0],fxToCny:null}]}).display.latest,null);
+const restarted=structuredClone(reviewed);
+restarted.performanceTracking={confirmed:true,startDate:'2026-12-13',openingCny:40900,includedFlowIds:['b'],movementBaselineIds:['open','cost']};
+assert.equal(compare(restarted).display.total.gain,0);
+assert.equal(compare(restarted).display.total.net,0);
+assert.equal(compare(restarted).display.total.estimated,true); // DCA holdings still estimated
+assert.equal(compare(start).display.total.estimated,false);
+console.log('PASS missing dates, tracked start, DCA principal, resolved/reversed flows and strict isolation');
+
+// Render a mock homepage, including the day rollover on a device with no manual snapshot.
+let day='2026-12-14';
+const dom=Object.fromEntries(['wi-home','wi-strip','pa-tabs','pa-body','pa-sub','page-analysis'].map(id=>[id,{dataset:{},classList:{contains:()=>true},querySelectorAll:()=>[],addEventListener(){}}]));
+const store=new Map();
+Object.assign(c,{D:reviewed,document:{getElementById:id=>dom[id],addEventListener(){}},
+ localStorage:{setItem:(k,v)=>store.set(k,v),getItem:k=>store.get(k)},
+ today:()=>day,currentIntelligenceRows:()=>rows(reviewed),valuationStatus:()=>info(reviewed),valuationContext:()=>reviewed});
+vm.runInContext(fs.readFileSync('public/portfolio-analysis.js','utf8'),c);
+c.PortfolioAnalysis.dashboard();
+const cards=dom['wi-home'].innerHTML;
+for(const term of ['近12天收益 · 估算','本年已记录收益 · 估算','累计收益 · 估算','+¥50.00','+¥10,050.00','补记本金 ¥10,000.00'])assert.ok(cards.includes(term),term);
+c.PortfolioAnalysis.render();
+assert.match(dom['pa-body'].innerHTML,/收益计算明细/);
+assert.match(dom['pa-body'].innerHTML,/起始日/);
+assert.equal(JSON.stringify(reviewed),frozen);
+day='2026-12-15';reviewed.products[0].amount+=18;
+c.PortfolioAnalysis.dashboard();
+assert.match(dom['wi-home'].innerHTML,/今日收益/);
+assert.match(dom['wi-home'].innerHTML,/\+¥18.00/);
+console.log('PASS dashboard rendering, calculation details, local rollover and no ledger mutations');

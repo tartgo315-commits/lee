@@ -59,15 +59,18 @@ function dashboard(){
   const pts=M.series(D,today(),state),adjusted=M.adjusted(D,pts),dd=adjusted||M.drawdown(pts);
   const qa=I.checks(D,rows,state,today(),source);
   const card=(title,value,desc,link)=>'<button type="button" data-insight="'+link+'"><span>'+title+'</span><strong>'+value+'</strong><small>'+h(desc)+'</small></button>';
-  const d=p.daily;
-  const recent=p.recent;
+  const {latest,year,total}=p.display;
+  const show=(r,label)=>{
+    if(!r)return card(label,'暂无基准',state.complete?'等待可比估值':'当前估值不完整','gain');
+    const note=r.mode==='latest'&&r.span>1?' · 缺昨日估值':r.partial?' · 未覆盖全年':'';
+    return card(r.title+(r.estimated?' · 估算':''),signed(r.gain),r.date+' 起'+note,'gain');
+  };
+  const footer=latest?'较 '+h(latest.date)+' 资产变化 '+signed(latest.delta)+'　净入金 '+signed(latest.net)+
+    (latest.principal?'　补记本金 '+money(latest.principal):''):'保留本机每日估值，下一次有可比记录时自动计算';
   box.innerHTML='<div class="wi-caption"><b>收益与风险</b><span>'+today()+' · 人民币'+(state.estimated.length?' · 含暂估':'')+'</span></div><div class="wi-stats">'+
-    card('今日收益',signed(d?.gain),d?.reason||(!d?'需昨日估值':d.estimated?'含暂估 · 查看拆分':'按已记流水计算'),'gain')+
-    card('今年收益',signed(p.annual),p.annual==null?'需年初基准及流水':'本年累计净收益','gain')+
-    card('累计收益',signed(p.perf.profit),p.perf.available?'自 '+h(D.performanceTracking.startDate):'核对起点及流水',p.perf.available?'gain':'returns')+
+    show(latest,'今日收益')+show(year,'今年收益')+show(total,'累计收益')+
     card(adjusted?'最大回撤':'资产总额回撤',dd?pct(dd.max):'—',!dd?'需两个估值点':adjusted?'已调整出入金':'含资金进出','risk')+'</div>'+
-    '<div class="wi-foot">'+(recent?'较 '+h(recent.date)+' 总额 '+signed(recent.delta)+'　净入金 '+signed(recent.net):'有昨日估值后自动比较，缺失日期不补算')+
-    actionChip('gain','查看变化明细 ↗')+'</div>';
+    '<div class="wi-foot">'+footer+actionChip('gain','查看计算明细 ↗')+'</div>';
   strip.innerHTML='<div class="wi-row"><b>资产体检</b>'+actionChip('health',qa.length?qa.length+' 项待查看':'查看全部',qa.some(a=>a.severity===2)?'wi-warn':'')+
     (qa.length?qa.slice(0,2).map(a=>actionChip(a.action,a.title)).join(''):'<span>暂无触发的提醒</span>')+'</div>'+
     '<div class="wi-row">'+actionChip('plan','定投对账')+actionChip('funds','持仓穿透')+actionChip('risk','压力测试')+actionChip('life','生活费与目标')+'</div>';
@@ -75,14 +78,20 @@ function dashboard(){
 }
 function dailyPanel(rows,state){
   const p=performance(rows,state),d=p.recent;
-  let detail=note('尚无可比估值。保留本机每天最近一次打开时的估值，用于下次比较。也可以手动记录快照。');
-  if(d){
-    detail=metrics(metric('资产总额变化',signed(d.delta),'较 '+h(d.date)),metric('外部净入金',signed(d.net),'入金减取出'),metric('扣除资金进出后',signed(d.gain),d.estimated?'区间含暂估值':'区间收益'));
-    if(d.reason)detail+=note(h(d.reason)+'，仅展示总额变动。')+button('returns','核对收益记录');
-    else if(d.fx!==null)detail+=table(['变动来源','人民币'],[...Object.entries(d.groups).map(([k,v])=>[h(k),signed(v)]),['汇率影响',signed(d.fx)],['交易、分红、对账及其他差额',signed(d.other)]])+note('持有数量未变的资产按当前汇率拆分价差，期初原币余额用于计算汇率影响。数量变动、手工对账等计入其他差额。');
-    else detail+=note('旧快照只有总额，无法追溯逐项变化。下一次完整记录起可拆分。');
-  }
-  return panel(p.daily?'今日收益拆分':'最近可比区间',detail+note('本机保留每日最后一次可用估值。跨设备请用账本快照。按已登记流水计算，未记入的转账或延迟更新的余额会影响结果。'));
+  const periods=Object.values(p.display).filter(Boolean);
+  const latest=p.display.latest;
+  if(!periods.length)return panel('收益明细',note(state.complete?'尚无可比估值。保留本机每天最近一次打开时的估值，用于下次比较。':'当前估值不完整，保留已有快照。'));
+  let detail=note('截至 '+h(today())+'，总资产 '+money(state.knownCny)+'。区间收益 = 当前总资产 − 期初资产 − 已记净入金 − 另计补记本金。净入金为入金减去出金。')+
+    table(['区间','起始日','期初资产','资产变化','已记净入金','另计本金','区间收益'],periods.map(r=>[
+      h(r.title)+(r.estimated?' · 估算':''),h(r.date),money(r.opening),signed(r.delta),signed(r.net),money(r.principal),signed(r.gain)]));
+  if(latest?.span>1)detail+=note('没有昨天的完整估值，首栏显示自 '+latest.date+' 起的 '+latest.span+' 天合计。取得昨日估值后自动显示今日收益。');
+  if(p.display.year?.partial)detail+=note('缺少年初估值，今年从 '+p.display.year.date+' 起计算，未推算更早月份。');
+  const opening=periods.find(r=>r.principal);
+  if(opening)detail+=note('两户定投补记的 '+money(opening.principal)+' 暂作本金，在跨过补记日的区间扣除一次。若原账户已扣减且未另记出金，相应区间收益可能低估 '+money(opening.principal)+'。这里只做估算，不改账。');
+  if(periods.some(r=>r.pending))detail+=note('未单独登记为出入金的券商持仓和现金更正按账内变动处理。未记流水和历史更正会影响估算。');
+  detail+=note('各区间有重叠，不能相加。旧快照按当日结束时的余额计算。本机保留每天最近一次可用估值，跨设备使用账本快照。');
+  if(d?.fx!=null&&d.gain!=null)detail+=table(['变动来源','人民币'],[...Object.entries(d.groups).map(([k,v])=>[h(k),signed(v)]),['汇率影响',signed(d.fx)],['交易、分红、对账及其他差额',signed(d.other)]])+note('持有数量未变的资产按当前汇率拆分价差，期初原币余额用于计算汇率影响。数量变动、手工对账等计入其他差额。');
+  return panel('收益计算明细',detail,button('returns','查看核算记录'));
 }
 function stressPanel(rows,state){
   const total=state.knownCny;
