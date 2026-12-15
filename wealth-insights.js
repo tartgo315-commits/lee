@@ -29,9 +29,12 @@ function flowValue(f){
   if(!(rate>0)||!(W.number(f.amount)>0)||!['deposit','withdrawal'].includes(f.type))return null;
   return W.multiply(f.amount,rate)*(f.type==='deposit'?1:-1);
 }
+function snapshotReport(data,base){
+  return base.report||(base.source==='automatic'?data.dailyNav?.reports?.find(r=>r.date===base.date&&r.recordedAt===base.recordedAt):undefined);
+}
 function change(data,rows,state,date,base){
   if(!base||!state.complete||base.complete===false||W.dayIndex(base.date)==null||base.date>=date||W.number(base.cny)==null)return null;
-  const old=base.report,delta=W.sum([state.knownCny,-base.cny]),blocked=reason=>({date:base.date,delta,reason});
+  const old=snapshotReport(data,base),delta=W.sum([state.knownCny,-base.cny]),blocked=reason=>({date:base.date,delta,reason});
   if(old&&(!Array.isArray(old.lines)||!Array.isArray(old.events)||!Array.isArray(old.flows)))return blocked('快照明细不完整');
   const log=(data.movementLog||[]).filter(live),flows=data.cashFlows||[];
   if(flows.some(f=>W.dayIndex(f.date)===null))return blocked('流水日期有误');
@@ -64,7 +67,7 @@ function change(data,rows,state,date,base){
 function estimatePeriod(data,state,date,base,tracking=false){
   if(!state.complete||W.number(state.knownCny)==null||!base||base.complete===false||
      W.dayIndex(base.date)==null||base.date>date||W.number(base.cny)==null||base.cny<0)return null;
-  const flows=data.cashFlows||[],log=data.movementLog||[],report=base.report;
+  const flows=data.cashFlows||[],log=data.movementLog||[],report=snapshotReport(data,base);
   if(!Array.isArray(flows)||!Array.isArray(log)||flows.some(f=>!f||W.dayIndex(f.date)==null))return null;
   if(report&&(!Array.isArray(report.events)||!Array.isArray(report.flows)||report.flows.some(f=>!Array.isArray(f))))return null;
   const seenFlows=new Set(tracking?data.performanceTracking?.includedFlowIds||[]:report?.flows.map(f=>f[0])||[]);

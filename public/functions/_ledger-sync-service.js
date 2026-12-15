@@ -41,3 +41,6 @@ export async function handleLedgerSync(request,env){
     return json({revision:row.revision,updatedAt:row.updated_at});
   }catch{return json({error:'线上账本暂时无法读写；本机数据已保留'},503);}
 }
+
+// Internal use only by the authenticated scheduled job.
+export {encrypt,decrypt,MAX_BYTES};

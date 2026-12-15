@@ -1323,6 +1323,7 @@ body.light .topbar,body:not(.light) .topbar{background:var(--bg-card)}
         <button class="btn btn-outline btn-sm" style="border-color:var(--accent-gold);color:var(--accent-gold)" onclick="takeSnapshot()"><i class="ti ti-camera"></i> 记录今日快照</button>
       </div>
 <div class="history-tabs" role="tablist" aria-label="净值与收益" onkeydown="handleHistoryTabKey(event)"><button type="button" role="tab" id="history-tab-trend" data-history-tab="trend" aria-controls="history-panel-trend" aria-selected="true" tabindex="0" onclick="setHistoryTab('trend')">净值走势</button><button type="button" role="tab" id="history-tab-returns" data-history-tab="returns" aria-controls="history-panel-returns" aria-selected="false" tabindex="-1" onclick="setHistoryTab('returns')">收益核算</button><button type="button" role="tab" id="history-tab-flows" data-history-tab="flows" aria-controls="history-panel-flows" aria-selected="false" tabindex="-1" onclick="setHistoryTab('flows')">资金流水</button><button type="button" role="tab" id="history-tab-goal" data-history-tab="goal" aria-controls="history-panel-goal" aria-selected="false" tabindex="-1" onclick="setHistoryTab('goal')">财富目标</button></div>
+      <p class="privacy-note" id="daily-nav-status" role="status">云端自动快照 · 每天北京时间 22:00 · 当天已有快照则跳过</p>
 <section id="history-panel-trend" role="tabpanel" aria-labelledby="history-tab-trend">
 <p class="privacy-note">快照用于查看资产估值变化；扣除外部入出金后的收益，请查看「收益核算」。</p>      <div id="nav-chart-wrap" style="background:var(--surface);border:1px solid var(--border2);border-radius:var(--r);padding:20px 24px;margin-bottom:24px;box-shadow:var(--shadow-sm)">
         <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;flex-wrap:wrap;gap:8px">
@@ -6271,7 +6272,19 @@ function renderHistoryGoalPreview(){
   element.textContent=result.available?'已保存参数的情景推算：'+result.scenarios.map((scenario,i)=>['保守','基准','乐观'][i]+' '+(scenario.date?scenario.months===0?'已达成':scenario.date.slice(0,7):'100年内未达成')).join('；'):'目标已设置，请填写并保存每月净投入与三种年收益假设。';
 }
 
+function automaticNavLabel(n){
+  if(n.source!=='automatic')return '';
+  const at=Date.parse(n.recordedAt);
+  const time=Number.isFinite(at)?new Date(at+28800000).toISOString().slice(11,16):'';
+  return '自动 '+time+(n.estimated?' · 含估算':'')+(n.referenceCount>0?' · 含参考价':'');
+}
 function renderHistory(){
+  const schedule=document.getElementById('daily-nav-status');
+  if(schedule){
+    const current=D.navHistory.find(n=>n.date===today());
+    const msg=current?automaticNavLabel(current)||'今日已手工记录，自动跳过':D.dailyNav?.skip===today()?'今日已删除，暂停补记':'当天已有快照则跳过';
+    schedule.textContent='云端自动快照 · 每天北京时间 22:00 · '+msg;
+  }
   renderCalculationPanel();
   setHistoryTab(historyActiveTab,false,false);
   const hist=[...D.navHistory].sort((a,b)=>b.date.localeCompare(a.date));
@@ -6289,7 +6302,7 @@ function renderHistory(){
       const snapUsd=snapUsdRate?n.cny/snapUsdRate:null;
       const snapAud=snapAudRate?n.cny/snapAudRate:null;
       const main=`<tr>
-        <td class="mono" style="font-size:12px">${n.date}${LedgerSafety.snapshotLabel(n)?'<div style="font-size:14px;color:var(--warn)" title="'+escAttr(LedgerSafety.snapshotDetail(n))+'">'+escOvHtml(LedgerSafety.snapshotLabel(n))+'</div>':''}</td>
+        <td class="mono" style="font-size:12px">${n.date}${n.source==="automatic"?'<div style="font-size:11px;color:var(--text-3)">'+automaticNavLabel(n)+'</div>':""}${LedgerSafety.snapshotLabel(n)?'<div style="font-size:14px;color:var(--warn)" title="'+escAttr(LedgerSafety.snapshotDetail(n))+'">'+escOvHtml(LedgerSafety.snapshotLabel(n))+'</div>':''}</td>
         <td class="mono tr">${fc(n.cny,'CNY')}</td>
         <td class="mono tr">${fc(snapUsd,'USD')}</td>
         <td class="mono tr">${fc(snapAud,'AUD')}</td>
@@ -6307,6 +6320,7 @@ function takeSnapshot(){
   const d=today();
   const payload=snapshotBreakdown();
   const idx=D.navHistory.findIndex(n=>n.date===d);
+  if(idx>=0&&D.navHistory[idx].source==='automatic'&&!confirm('今天已有自动快照，确定用当前估值替换吗？'))return;
   const quoteQuality=LedgerSafety.snapshotQuality(D.products);
   const report=typeof WealthInsights==='undefined'?undefined:WealthInsights.capture(currentIntelligenceRows(),D,d);
   const entry={date:d,...payload,report,complete:true,estimated:quality.estimated.length>0||quoteQuality.estimated,quoteQuality,calculationVersion:3,timeZone:D.settings?.accountingTimeZone||'Asia/Shanghai',recordedAt:new Date().toISOString()};
@@ -6319,7 +6333,7 @@ function takeSnapshot(){
   const btn=document.getElementById('snap-btn');
   if(btn){btn.textContent='✅ 已记录';setTimeout(()=>btn.textContent='📸 快照',3000);}
 }
-function delSnap(date){if(!confirm('删除 '+date+' 快照？'))return;D.navHistory=D.navHistory.filter(n=>n.date!==date);save();renderHistory();if(document.getElementById('page-overview')?.classList.contains('active'))renderOverviewDashboard();}
+function delSnap(date){if(!confirm('删除 '+date+' 快照？'))return;if(date===today())D.dailyNav={...D.dailyNav,skip:date};D.navHistory=D.navHistory.filter(n=>n.date!==date);save();renderHistory();if(document.getElementById('page-overview')?.classList.contains('active'))renderOverviewDashboard();}
 
 /** 导入 JSON 时合并 NAV 快照：按日期并集；同日保留「更完整」的一条（含分区/分类/汇率），一样完整则保留本地。 */
 function navSnapRichness(n){

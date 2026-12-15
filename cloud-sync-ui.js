@@ -19,7 +19,23 @@
       replace:async data=>{if(!data||!Array.isArray(data.products))throw Error('线上账本格式无效');const next=WealthMath.migrate(Object.assign(blank(),data));ledgerStore.write(next);D=next;calculationStorageReadFailed=false;refreshAfterMovement();maybeShowHttpDataTip();setTimeout(()=>{void pollFinnhubQuotesOnce();void autoRefreshQuotesSilent();},0);},
     });
     if(calculationStorageReadFailed){update({kind:'offline',message:'本机账本读取失败，请先导出或恢复本机数据；线上未被覆盖。'});return;}
-    await controller.start();setInterval(()=>{if(document.visibilityState==='visible')void controller.tick();},30000);
+    // Secondary trigger when the page is open. The server rechecks the clock and ledger revision.
+    let dailyBusy=false,nextAttempt=0;
+    async function dailyTick(){
+      const now=Date.now();
+      if(document.visibilityState!=='visible'||dailyBusy||now<nextAttempt||controller.getState().state!=='synced'||location.hostname!=='lee-dmo.pages.dev')return;
+      if(new Date(now+28800000).getUTCHours()<22||D.navHistory.some(p=>p.date===today())||D.dailyNav?.skip===today())return;
+      dailyBusy=true;nextAttempt=now+300000;
+      try{
+        const r=await fetch('/api/daily-nav',{method:'POST',credentials:'same-origin',cache:'no-store',headers:{'X-Wealth-Sync':'1'},signal:AbortSignal.timeout(40000)});
+        if(r.ok||r.status===409)await controller.tick();
+        else throw Error();
+      }catch{const line=el('daily-nav-status');if(line)line.textContent='自动快照暂未确认，稍后重试。请检查线上同步和估值完整性。';}
+      finally{dailyBusy=false;}
+    }
+    await controller.start();void dailyTick();setInterval(dailyTick,30000);
+    document.addEventListener('visibilitychange',()=>void dailyTick());
+    setInterval(()=>{if(document.visibilityState==='visible')void controller.tick();},30000);
     window.addEventListener('focus',()=>void controller.tick());window.addEventListener('online',()=>void controller.tick());document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')void controller.tick();});
     window.addEventListener('storage',event=>{if(event.key===SK){try{if(event.newValue&&WealthCloudSync.signature(JSON.parse(event.newValue))===WealthCloudSync.signature(D))return;}catch{}controller.externalChange();}});
   }
