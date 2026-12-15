@@ -153,3 +153,6 @@ body:not(.light) .wi-warn{color:#f1b66c}
 #ov-regions{scroll-margin-top:165px}
 @media(max-width:960px){#wi-home .wi-stats button:nth-child(odd){border-left:none!important}}
 @media(max-width:740px){.pa-panel .pa-scroll :is(td,th):first-child{max-width:118px;white-space:normal;min-width:74px}#page-analysis .pa-statement input{min-width:0}}
+#page-overview .term-nav-hero .ov-hero-delta :is(#ov-range-gain,#ov-nav-lbl){max-width:100%;line-height:1.5;white-space:normal;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+#ov-range-gain{font-size:13px;font-weight:600}
+#page-overview #ov-range-gain:not([hidden])+#ov-nav-lbl{font-weight:400;font-size:12px}

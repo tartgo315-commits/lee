@@ -453,6 +453,13 @@ function handle(e){
     catch(err){calculationMessage(err.message);}
   }
 }
-root.PortfolioAnalysis={render,dashboard};
+// ALL follows the saved calculation start, even when the raw asset graph goes back further.
+function rangeReturn(days,base,state){
+  if(!state.complete||!I)return null;
+  if(days===9999)return performance(currentIntelligenceRows(),state).display.total;
+  if(!base||base.date>=today())return null;
+  return I.estimatePeriod(D,state,today(),base);
+}
+root.PortfolioAnalysis={render,dashboard,rangeReturn};
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&document.getElementById('page-overview')?.classList.contains('active'))dashboard();});
 })(globalThis);

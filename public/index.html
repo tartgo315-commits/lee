@@ -1166,6 +1166,7 @@ body.light .topbar,body:not(.light) .topbar{background:var(--bg-card)}
             <div class="valuation-title-line"><div class="ov-hero-label">人民币折算总资产</div><span id="quote-recomputed-at" class="quote-recomputed-at" hidden></span><div id="valuation-explanation" class="valuation-explanation"></div></div>
             <div class="ov-hero-nav" id="ov-cny">¥ —</div>
             <div class="ov-hero-delta">
+              <span id="ov-range-gain" hidden></span>
               <span class="ov-nav-lbl" id="ov-nav-lbl">—</span>
               <span class="ov-nav-baseline" id="ov-nav-baseline"></span>
             </div>
@@ -1179,7 +1180,7 @@ body.light .topbar,body:not(.light) .topbar{background:var(--bg-card)}
           <div class="term-nav-chart">
             <div class="nav-chart-wrap"><canvas id="chart-ov"></canvas><p id="ov-trend-empty" class="privacy-note" hidden>至少记录两条快照后显示趋势</p></div>
             <div class="term-nav-chart-foot">
-              <span class="ov-assets-chart-lbl">净值趋势</span>
+              <span class="ov-assets-chart-lbl">总资产走势</span>
               <div class="range-tabs">
                 <button class="rt active" onclick="setRange(30,this)">1M</button>
                 <button class="rt" onclick="setRange(90,this)">3M</button>
@@ -1352,7 +1353,7 @@ body.light .topbar,body:not(.light) .topbar{background:var(--bg-card)}
         <div class="card-title">收益核算</div>
         <p class="privacy-note">先选定核算起点，再补齐此后所有外部入出金。期初估值按起点当日入出金之前填写；同日流水会计入。账户之间转账、买卖持仓不属于全账本外部入出金。流水仅用于核算，不会自动增减资产余额。</p>
         <div class="fg-row c3">
-          <div class="fg"><label for="perf-start">核算起点</label><input id="perf-start" type="date"></div>
+          <div class="fg"><label for="perf-start">核算起点</label><input id="perf-start" type="date" onchange="useSnapshotOpening(true)"></div>
           <div class="fg"><label for="perf-opening">期初资产估值（CNY）</label><input id="perf-opening" type="number" step="0.01" min="0"></div>
           <div class="calc-actions"><button type="button" class="btn btn-ghost" onclick="useSnapshotOpening()">填入该日快照</button><button type="button" class="btn btn-primary" onclick="savePerformanceStart()">保存核算起点</button></div>
         </div>
@@ -5112,22 +5113,33 @@ function renderNavMiniChart(days,opts){
   opts=opts||{};
   const force=!!opts.force;
   days=days==null?ovRange:days;
-  let hist=D.navHistory.map(n=>({...n})).sort((a,b)=>a.date.localeCompare(b.date));
-  if(days<9999){const cut=new Date();cut.setDate(cut.getDate()-days);hist=hist.filter(n=>n.date>=WealthMath.dateInZone(cut,D.settings.accountingTimeZone||'Asia/Shanghai'));}
-  const td=today(),tcny=totalCNY(),valuationComplete=valuationStatus().complete;
-  if(valuationComplete){
-    if(hist.length&&hist[hist.length-1].date===td)hist[hist.length-1].cny=tcny;
-    else hist.push({date:td,cny:tcny});
+  const td=today(),state=valuationStatus(),valuationComplete=state.complete;
+  const cutoff=WealthMath.dayIndex(td)-days;
+  const snapshots=new Map();
+  for(const n of D.navHistory||[]){
+    if(!n||n.complete===false||WealthMath.dayIndex(n.date)===null||n.date>td||
+       WealthMath.number(n.cny)===null||n.cny<0||days<9999&&WealthMath.dayIndex(n.date)<cutoff)continue;
+    snapshots.set(n.date,{...n,cny:WealthMath.round(n.cny)});
   }
+  if(valuationComplete)snapshots.set(td,{date:td,cny:WealthMath.round(state.knownCny??totalCNY())});
+  const hist=[...snapshots.values()].sort((a,b)=>a.date.localeCompare(b.date));
   const lbls=hist.map(n=>n.date),vals=hist.map(n=>n.cny);
-  const latest=vals[vals.length-1]||0,first=vals[0]||0,chg=latest-first;
-  const lbl=document.getElementById('ov-nav-lbl');
+  const latest=vals.at(-1)||0,first=vals[0]||0,chg=WealthMath.sum([latest,-first]);
+  const lbl=document.getElementById('ov-nav-lbl'),gainLabel=document.getElementById('ov-range-gain');
+  const report=globalThis.PortfolioAnalysis?.rangeReturn?.(days,hist[0],state);
+  const asMoney=v=>(v<0?'−':v>0?'+':'')+fc(Math.abs(v),'CNY',2);
+  if(gainLabel){
+    gainLabel.hidden=!report;
+    gainLabel.textContent=report?(days===9999?'ALL 累计收益':'区间收益')+(report.estimated?'估算':'')+' · '+report.date+' 起 '+asMoney(report.gain):'';
+    gainLabel.title=report?'资产变化 '+asMoney(report.delta)+'，已记净入金 '+asMoney(report.net)+'，另计本金 '+fc(report.principal,'CNY',2):'';
+    gainLabel.style.color=report?.gain<0?'var(--dn-soft)':'var(--up-soft)';
+  }
   if(lbl){
-    const pct=first>0?chg/first*100:0;
-    const sign=chg>=0?'+':'−';
-    lbl.textContent=!valuationComplete?'估值未完整，暂不比较':vals.length>1?'资产变化 · 较'+lbls[0].slice(5)+' '+sign+fc(Math.abs(chg),'CNY',0)+(first>0?'（'+sign+Math.abs(pct).toFixed(1)+'%）':''):'';
+    const pct=first>0?chg/first*100:0,sign=chg>=0?'+':'−';
+    const since=report?lbls[0]:lbls[0]?.slice(5);
+    lbl.textContent=!valuationComplete?'估值未完整，暂不比较':vals.length>1?'资产变化 · 较'+since+' '+sign+fc(Math.abs(chg),'CNY',report?2:0)+(first>0?'（'+sign+Math.abs(pct).toFixed(1)+'%）':''):'';
     lbl.title=valuationComplete&&vals.length>1?'较 '+lbls[0]+' 快照的资产变化，包含资金进出和汇率影响，不等于投资收益。':'请补全估值或记录历史快照后比较。';
-    lbl.style.color=!valuationComplete?'var(--text-3)':chg>=0?'var(--up-soft)':'var(--dn-soft)';
+    lbl.style.color=report||!valuationComplete?'var(--text-3)':chg>=0?'var(--up-soft)':'var(--dn-soft)';
   }
   const ctx=document.getElementById('chart-ov');if(!ctx)return;
   const empty=document.getElementById('ov-trend-empty');
@@ -7144,12 +7156,16 @@ function savePerformanceStart(){
   if(WealthMath.dayIndex(startDate)===null||startDate>today()||openingCny===null||openingCny<0)return calculationMessage('请填写不晚于今天的核算起点和非负期初估值');
   D.performanceTracking={startDate,openingCny:WealthMath.round(openingCny),confirmed:true};save();document.getElementById('perf-opening').value=D.performanceTracking.openingCny;renderCalculationPanel(false);calculationMessage('已保存核算起点，请补齐此日起的所有外部入出金','success');
 }
-function useSnapshotOpening(){
+function useSnapshotOpening(dateChanged=false){
   const date=document.getElementById('perf-start').value;
-  const snapshot=(D.navHistory||[]).find(n=>n.date===date);
-  if(!snapshot||snapshot.complete===false||!Number.isFinite(Number(snapshot.cny)))return calculationMessage('该日期没有可用快照，请手动填写期初估值');
-  document.getElementById('perf-opening').value=snapshot.cny;
-  calculationMessage('已填入该日快照，请确认它是当天外部入出金之前的估值','info');
+  const field=document.getElementById('perf-opening');
+  const snapshot=(D.navHistory||[]).find(n=>n?.date===date&&n.complete!==false&&WealthMath.number(n.cny)!==null&&n.cny>=0);
+  if(!snapshot){
+    if(dateChanged)field.value='';
+    return calculationMessage('该日期没有可用快照，请检查年份或手动填写期初估值');
+  }
+  field.value=WealthMath.round(snapshot.cny).toFixed(2);
+  calculationMessage('已填入 '+date+' 快照。保存前请核对当日出入金是否已计入。','info');
 }
 function resetCashFlowForm(){
   document.getElementById('flow-id').value='';document.getElementById('flow-date').value=today();

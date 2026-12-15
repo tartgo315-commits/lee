@@ -179,3 +179,43 @@ c.PortfolioAnalysis.dashboard();
 assert.match(dom['wi-home'].innerHTML,/今日收益/);
 assert.match(dom['wi-home'].innerHTML,/\+¥18.00/);
 console.log('PASS dashboard rendering, calculation details, local rollover and no ledger mutations');
+
+const html=fs.readFileSync('public/index.html','utf8');
+for(const file of ['index.html','lee wealth.html'])assert.equal(html,fs.readFileSync(file,'utf8'));
+for(const name of ['ov-nav-lbl','ov-range-gain','perf-start','perf-opening'])dom[name]={style:{}};
+Object.assign(c,{calculationMessage:()=>{},fc:(n,cur,d)=>'¥'+n.toFixed(d)});
+for(const fn of ['renderNavMiniChart','useSnapshotOpening']){
+ const start=html.indexOf('function '+fn+'(');
+ assert.ok(start>=0);
+ vm.runInContext(html.slice(start,html.indexOf('\n}',start)+2),c);
+}
+const preserved=JSON.stringify(reviewed);
+c.renderNavMiniChart(9999);
+assert.match(dom['ov-range-gain'].textContent,/ALL 累计收益估算 · 2026-12-01 起 \+¥68.00/);
+assert.match(dom['ov-nav-lbl'].textContent,/2026-03-02 \+¥20918.00/);
+for(const days of [30,90]){
+ c.renderNavMiniChart(days);
+ assert.match(dom['ov-range-gain'].textContent,/区间收益估算 · 2026-12-02 起 \+¥68.00/);
+ assert.match(dom['ov-nav-lbl'].textContent,/2026-12-02 \+¥10918.00/);
+}
+dom['perf-start'].value='2025-03-02';
+dom['perf-opening'].value='30000';
+c.useSnapshotOpening(true);
+assert.equal(dom['perf-opening'].value,'');
+dom['perf-start'].value='2026-03-02';
+c.useSnapshotOpening(true);
+assert.equal(dom['perf-opening'].value,'20000.00');
+assert.equal(JSON.stringify(reviewed),preserved);
+const sameStart=structuredClone(reviewed);
+sameStart.performanceTracking={confirmed:true,startDate:'2026-03-02',openingCny:20000};
+c.D=sameStart;
+c.renderNavMiniChart(9999);
+const same=compare(sameStart,null,day).display;
+assert.equal(same.total.gain,same.year.gain);
+assert.equal(same.total.gain,10068);
+assert.match(dom['ov-range-gain'].textContent,/2026-03-02 起 \+¥10068.00/);
+c.valuationStatus=()=>({...info(sameStart),complete:false});
+c.renderNavMiniChart(9999);
+assert.equal(dom['ov-range-gain'].hidden,true);
+assert.equal(dom['ov-range-gain'].textContent,'');
+console.log('PASS ALL uses saved start, partial ranges use snapshots, asset deltas stay separate, stale date amounts clear');

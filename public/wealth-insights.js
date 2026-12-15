@@ -245,7 +245,7 @@ function checks(data,rows,state,date,weights){
   return alerts.sort((a,b)=>b.severity-a.severity);
 }
 function slotsName(i){return i===0?'A':'B'}
-root.WealthInsights={capture,parts,change,periods,income,budget,scenarios,stress,checks,exposures};
+root.WealthInsights={capture,parts,change,periods,estimatePeriod,income,budget,scenarios,stress,checks,exposures};
 })(globalThis);
 
 // Keep the existing data labels and plots usable during a CDN outage.
