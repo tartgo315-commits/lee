@@ -1178,6 +1178,7 @@ body.light .topbar,body:not(.light) .topbar{background:var(--bg-card)}
           </div>
           <section id="wi-home" aria-label="收益与风险"></section>
           <div class="term-nav-chart">
+            <div id="ov-extremes" class="nav-extremes" role="group" aria-label="区间总资产高低点及最新变化" hidden></div>
             <div class="nav-chart-wrap"><canvas id="chart-ov"></canvas><p id="ov-trend-empty" class="privacy-note" hidden>至少记录两条快照后显示趋势</p></div>
             <div class="term-nav-chart-foot">
               <span class="ov-assets-chart-lbl">总资产走势</span>
@@ -1335,6 +1336,7 @@ body.light .topbar,body:not(.light) .topbar{background:var(--bg-card)}
             <button type="button" onclick="setNavChartRange('ALL')" id="ncr-all" class="rt active">ALL</button>
           </div>
         </div>
+        <div id="nav-extremes" class="nav-extremes" role="group" aria-label="区间快照高低点及最新变化" hidden></div>
         <div class="history-chart-plot">
           <canvas id="nav-history-chart"></canvas>
           <div id="nav-chart-empty" style="display:none">至少记录两条快照后显示趋势。你可以先记录今日快照。</div>
@@ -5105,7 +5107,7 @@ function initIntelHeightObserver(){
 }
 function setRange(days,btn){
   ovRange=days;
-  document.querySelectorAll('.rt').forEach(b=>b.classList.remove('active'));
+  document.querySelectorAll('.term-nav-chart .rt').forEach(b=>b.classList.remove('active'));
   btn.classList.add('active');
   renderNavMiniChart(days);
 }
@@ -5113,7 +5115,7 @@ function renderNavMiniChart(days,opts){
   opts=opts||{};
   const force=!!opts.force;
   days=days==null?ovRange:days;
-  const td=today(),state=valuationStatus(),valuationComplete=state.complete;
+  const td=today(),state=valuationStatus(),valuationComplete=state.complete&&(state.rows?.length!==0||state.knownCny>0);
   const cutoff=WealthMath.dayIndex(td)-days;
   const snapshots=new Map();
   for(const n of D.navHistory||[]){
@@ -5121,8 +5123,10 @@ function renderNavMiniChart(days,opts){
        WealthMath.number(n.cny)===null||n.cny<0||days<9999&&WealthMath.dayIndex(n.date)<cutoff)continue;
     snapshots.set(n.date,{...n,cny:WealthMath.round(n.cny)});
   }
-  if(valuationComplete)snapshots.set(td,{date:td,cny:WealthMath.round(state.knownCny??totalCNY())});
-  const hist=[...snapshots.values()].sort((a,b)=>a.date.localeCompare(b.date));
+  const saved=[...snapshots.values()].sort((a,b)=>a.date.localeCompare(b.date));
+  const hist=valuationComplete?[...saved.filter(p=>p.date<td),{date:td,cny:WealthMath.round(state.knownCny??totalCNY())}]:saved;
+  const insights=globalThis.WealthInsights;
+  const limits=insights?.renderExtremes?.(document.getElementById('ov-extremes'),hist,saved,valuationComplete);
   const lbls=hist.map(n=>n.date),vals=hist.map(n=>n.cny);
   const latest=vals.at(-1)||0,first=vals[0]||0,chg=WealthMath.sum([latest,-first]);
   const lbl=document.getElementById('ov-nav-lbl'),gainLabel=document.getElementById('ov-range-gain');
@@ -5148,22 +5152,22 @@ function renderNavMiniChart(days,opts){
   if(empty)empty.hidden=enough;
   if(!enough){if(ovChart){ovChart.destroy();ovChart=null;}return;}
   const isDark=!document.body.classList.contains('light');
-  const pointRadius=vals.length<30?3:0;
+  const line=isDark?'#82adff':'#245ecc';
+  const markers=insights?.extremeMarkers?.(limits,vals.length,line,isDark)||{pointRadius:vals.length<30?3:0,pointBackgroundColor:line};
   if(ovChart&&!force&&__ovChartDays===days&&__ovChartDark===isDark){
     ovChart.data.labels=lbls;
     ovChart.data.datasets[0].data=vals;
-    ovChart.data.datasets[0].pointRadius=pointRadius;
+    Object.assign(ovChart.data.datasets[0],markers);
     ovChart.update('none');
     return;
   }
   if(ovChart){try{ovChart.destroy();}catch(e){}ovChart=null;}
-  const line=isDark?'#82adff':'#245ecc';
   const g=ctx.getContext('2d').createLinearGradient(0,0,0,200);
   g.addColorStop(0,isDark?'rgba(130,173,255,.14)':'rgba(36,94,204,.10)');
   g.addColorStop(1,isDark?'rgba(130,173,255,0)':'rgba(36,94,204,0)');
   const grid=isDark?'rgba(255,255,255,.06)':'rgba(28,25,23,.08)';
   const tick=isDark?'#989faa':'#5b6575';
-  ovChart=new Chart(ctx,{type:'line',data:{labels:lbls,datasets:[{data:vals,borderColor:line,backgroundColor:g,borderWidth:2,fill:true,tension:0.4,pointRadius,pointHoverRadius:4,pointBackgroundColor:line}]},options:{responsive:true,maintainAspectRatio:false,animation:false,plugins:{legend:{display:false},tooltip:{callbacks:{label:c=>fc(c.raw,'CNY')}}},scales:{x:{grid:{color:grid},ticks:{maxTicksLimit:6,font:{family:'ui-monospace,monospace',size:10},color:tick}},y:{grid:{color:grid},ticks:{callback:v=>fc(v,'CNY',0),font:{family:'ui-monospace,monospace',size:10},color:tick}}}}});
+  ovChart=new Chart(ctx,{type:'line',data:{labels:lbls,datasets:[{data:vals,borderColor:line,backgroundColor:g,borderWidth:2,fill:true,cubicInterpolationMode:'monotone',...markers,pointHoverRadius:6,pointBorderWidth:0}]},options:{responsive:true,maintainAspectRatio:false,animation:false,plugins:{legend:{display:false},tooltip:{callbacks:{label:c=>fc(c.raw,'CNY',2)}}},scales:{x:{grid:{color:grid},ticks:{maxTicksLimit:6,font:{family:'ui-monospace,monospace',size:10},color:tick}},y:{grid:{color:grid},ticks:{callback:v=>fc(v,'CNY',0),font:{family:'ui-monospace,monospace',size:10},color:tick}}}}});
   __ovChartDays=days;
   __ovChartDark=isDark;
 }
@@ -6167,11 +6171,6 @@ function buildHistBreakRow(n,older){
 let _navChartInst=null;
 let _navChartRange='ALL';
 function setNavChartRange(r){
-  _navChartRange=r;
-  ['3M','6M','ALL'].forEach(x=>{
-    const b=document.getElementById('ncr-'+x.toLowerCase());
-    if(b) b.style.background=x===r?'var(--bg4)':'';
-  });
   renderNavChart(r);
 }
 function renderNavChart(range){
@@ -6183,30 +6182,19 @@ function renderNavChart(range){
   if(!wrap||!canvas)return;
   ['3M','6M','ALL'].forEach(x=>{
     const b=document.getElementById('ncr-'+x.toLowerCase());
-    if(b) b.style.background=x===range?'var(--bg4)':'';
+    if(b)b.classList.toggle('active',x===range);
   });
-  const snaps=[...(D.navHistory||[])].filter(n=>n&&n.date&&n.cny!=null&&!isNaN(Number(n.cny))).sort((a,b)=>a.date.localeCompare(b.date));
-  if(snaps.length<2){
+  const td=today(),start=new Date(td+'T00:00:00Z');
+  start.setUTCMonth(start.getUTCMonth()-(range==='3M'?3:6));
+  const cutoff=range==='ALL'?'':start.toISOString().slice(0,10);
+  const filtered=PortfolioMetrics.series(D,td).filter(p=>p.date>=cutoff)
+    .map(p=>({...p,cny:WealthMath.round(p.cny)}));
+  const limits=WealthInsights.renderExtremes(document.getElementById('nav-extremes'),filtered);
+  const enough=filtered.length>=2;
+  canvas.style.display=enough?'block':'none';
+  if(empty)empty.style.display=enough?'none':'block';
+  if(!enough){
     if(_navChartInst){try{_navChartInst.destroy();}catch(e){}_navChartInst=null;}
-    canvas.style.display='none';
-    if(empty)empty.style.display='block';
-    return;
-  }
-  canvas.style.display='block';
-  if(empty)empty.style.display='none';
-  const now=new Date();
-  const cutoff=range==='3M'?new Date(now.getFullYear(),now.getMonth()-3,now.getDate())
-    :range==='6M'?new Date(now.getFullYear(),now.getMonth()-6,now.getDate())
-    :new Date('2000-01-01');
-  let filtered=snaps.filter(s=>new Date(s.date+'T12:00:00')>=cutoff);
-  if(filtered.length<1&&range!=='ALL'){
-    setNavChartRange('ALL');
-    return;
-  }
-  if(filtered.length<1){
-    if(_navChartInst){try{_navChartInst.destroy();}catch(e){}_navChartInst=null;}
-    canvas.style.display='none';
-    if(empty)empty.style.display='block';
     return;
   }
   const labels=filtered.map(s=>s.date.slice(5));
@@ -6216,9 +6204,10 @@ function renderNavChart(range){
   const textCol=isDark?'#a1a1aa':'#78716c';
   const trend=values[values.length-1]>=values[0];
   const lineCol=trend?'#16a34a':'#dc2626';
+  const markers=WealthInsights.extremeMarkers(limits,filtered.length,lineCol,isDark);
   const fillCol=trend?'rgba(22,163,74,.08)':'rgba(220,38,38,.07)';
   if(_navChartInst){try{_navChartInst.destroy();}catch(e){}_navChartInst=null;}
-  _navChartInst=new Chart(canvas,{type:'line',data:{labels,datasets:[{data:values,borderColor:lineCol,backgroundColor:fillCol,borderWidth:2,pointRadius:filtered.length>30?0:3,pointHoverRadius:5,fill:true,tension:0.35}]},options:{responsive:true,maintainAspectRatio:false,interaction:{mode:'index',intersect:false},plugins:{legend:{display:false},tooltip:{callbacks:{label:c=>' ¥'+Math.round(c.raw).toLocaleString('zh-CN')}}},scales:{x:{grid:{color:gridCol},ticks:{color:textCol,font:{size:10},maxTicksLimit:10}},y:{grid:{color:gridCol},ticks:{color:textCol,font:{size:10},callback:v=>'¥'+(v/10000).toFixed(0)+'万'}}}}});
+  _navChartInst=new Chart(canvas,{type:'line',data:{labels,datasets:[{data:values,borderColor:lineCol,backgroundColor:fillCol,borderWidth:2,...markers,pointHoverRadius:6,pointBorderWidth:0,fill:true,cubicInterpolationMode:'monotone'}]},options:{responsive:true,maintainAspectRatio:false,interaction:{mode:'index',intersect:false},plugins:{legend:{display:false},tooltip:{callbacks:{title:items=>filtered[items[0].dataIndex].date,label:c=>fc(c.raw,'CNY',2)}}},scales:{x:{grid:{color:gridCol},ticks:{color:textCol,font:{size:10},maxTicksLimit:10}},y:{grid:{color:gridCol},ticks:{color:textCol,font:{size:10},callback:v=>'¥'+(v/10000).toFixed(0)+'万'}}}}});
 }
 const HISTORY_TABS=['trend','returns','flows','goal'];
 let historyActiveTab='trend';

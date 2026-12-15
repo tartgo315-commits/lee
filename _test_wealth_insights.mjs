@@ -219,3 +219,68 @@ c.renderNavMiniChart(9999);
 assert.equal(dom['ov-range-gain'].hidden,true);
 assert.equal(dom['ov-range-gain'].textContent,'');
 console.log('PASS ALL uses saved start, partial ranges use snapshots, asset deltas stay separate, stale date amounts clear');
+
+// Exercise the real overview and history renderers with synthetic balances.
+{
+  const pt=(date,cny)=>({date,cny});
+  const records=[pt('2026-12-10',100),pt('2026-12-02',80),pt('2026-10-15',120),
+    pt('2026-03-30',160),pt('2026-03-31',160),pt('2026-12-11',''),pt('2026-12-16',9999),
+    {...pt('2026-12-12',10),complete:false},pt('2026-12-14',-2),pt('2026-02-31',1)];
+  const before=JSON.stringify(records);
+  const ov=dom['ov-extremes']={},hist=dom['nav-extremes']={};
+  const canvas={style:{},getContext:()=>({createLinearGradient:()=>({addColorStop(){}})})};
+  dom['chart-ov']=canvas;dom['nav-chart-wrap']={};dom['nav-history-chart']=canvas;
+  c.document.body={classList:{contains:()=>false}};
+  const charts=[];
+  let current=100;
+  Object.assign(c,{D:{navHistory:records},PortfolioAnalysis:null,valuationStatus:()=>({complete:true,knownCny:current}),
+    ovChart:null,__ovChartDays:null,__ovChartDark:null,_navChartInst:null,_navChartRange:'ALL',
+    Chart:class{constructor(el,config){this.data=config.data;charts.push(this)}update(){}destroy(){}}});
+  const navStart=html.indexOf('function renderNavChart(');
+  vm.runInContext(html.slice(navStart,html.indexOf('\n}',navStart)+2),c);
+  c.renderNavMiniChart(9999);
+  assert.match(ov.innerHTML,/2026-03-30.*¥160\.00.*回撤 −37\.50%.*2026-12-02.*¥80\.00.*上涨 \+25\.00%/);
+  assert.deepEqual([...charts.at(-1).data.datasets[0].pointRadius],[4.5,3,3,4.5,3,3]);
+  c.renderNavMiniChart(90);
+  assert.match(ov.innerHTML,/2026-10-15.*回撤 −16\.67%/);
+  c.renderNavMiniChart(30);
+  assert.match(ov.innerHTML,/2026-12-10.*回撤 0\.00%/);
+  current=60;
+  c.renderNavMiniChart(30);
+  assert.equal(charts.length,3);
+  assert.match(ov.innerHTML,/回撤 −40\.00%.*今日估值.*上涨 0\.00%.*较最低快照 ¥80\.00（2026-12-02）−25\.00%/);
+  assert.deepEqual([...charts.at(-1).data.datasets[0].pointRadius],[3,4.5,4.5]);
+  current=125;
+  c.renderNavMiniChart(30);
+  assert.match(ov.innerHTML,/今日估值.*回撤 0\.00%.*上涨 \+56\.25%.*较最高快照 ¥100\.00（2026-12-10）\+25\.00%/);
+  assert.deepEqual([...charts.at(-1).data.datasets[0].pointRadius],[4.5,3,4.5]);
+  c.valuationStatus=()=>({complete:false,knownCny:1});
+  c.renderNavMiniChart(30);
+  assert.doesNotMatch(ov.innerHTML,/今日估值/);
+  assert.match(ov.innerHTML,/上涨 \+25\.00%.*2026-12-10 最新快照/);
+  c.renderNavChart('ALL');
+  assert.match(hist.innerHTML,/回撤 −37\.50%.*上涨 \+25\.00%.*2026-12-10 最新快照/);
+  assert.match(hist.innerHTML,/高点至低点回撤 −50\.00%/);
+  c.renderNavChart('3M');
+  assert.match(hist.innerHTML,/2026-10-15.*回撤 −16\.67%/);
+  const rising={};
+  I.renderExtremes(rising,[pt('2026-06-01',80),pt('2026-07-01',120),pt('2026-08-01',100)]);
+  assert.match(rising.innerHTML,/低点至高点上涨 \+50\.00%/);
+  assert.equal(JSON.stringify(records),before);
+  c.D={navHistory:[pt('2026-12-14',0),pt('2026-12-15',80)]};
+  c.valuationStatus=()=>({complete:true,knownCny:100});
+  c.renderNavMiniChart(30);
+  assert.match(ov.innerHTML,/上涨 —.*较最高快照 ¥80\.00（2026-12-15）\+25\.00%/);
+  assert.equal(c.D.navHistory[1].cny,80);
+  c.D={navHistory:[pt('2026-12-10',100)]};
+  c.renderNavMiniChart(30);
+  assert.match(ov.innerHTML,/回撤 0\.00%.*上涨 0\.00%/);
+  c.renderNavChart('3M');
+  assert.equal(hist.hidden,true);
+  assert.equal(hist.innerHTML,'');
+  c.D={navHistory:[]};
+  c.renderNavMiniChart(30);
+  assert.equal(ov.hidden,true);
+  assert.equal(ov.innerHTML,'');
+  console.log('PASS asset range records, latest ratios, chart refresh, ties, zero base, incomplete and same-day valuations');
+}

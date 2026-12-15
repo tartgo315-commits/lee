@@ -156,3 +156,37 @@ body:not(.light) .wi-warn{color:#f1b66c}
 #page-overview .term-nav-hero .ov-hero-delta :is(#ov-range-gain,#ov-nav-lbl){max-width:100%;line-height:1.5;white-space:normal;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
 #ov-range-gain{font-size:13px;font-weight:600}
 #page-overview #ov-range-gain:not([hidden])+#ov-nav-lbl{font-weight:400;font-size:12px}
+
+/* Asset chart records. Keep both columns together on a narrow screen. */
+.nav-extremes[hidden]{display:none!important}
+.nav-extremes{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));row-gap:5px;container-type:inline-size;line-height:1.45;font-variant-numeric:tabular-nums;color:var(--text-3);font-size:12px}
+#nav-extremes{margin:0 0 12px}
+.nav-extreme{min-width:0;--dot:#40dbac}
+.nav-extreme.nav-high{padding-right:12px}
+.nav-extreme.nav-low{padding-left:14px;border-left:1px solid var(--border);--dot:#ff8a8c}
+body.light .nav-extreme.nav-high{--dot:#087c60}
+body.light .nav-extreme.nav-low{--dot:#c23a48}
+.nav-date,.nav-amount{display:flex;align-items:baseline;flex-wrap:wrap;gap:2px 9px}
+.nav-date span,.nav-date time,.nav-relative,.nav-date em{white-space:nowrap}
+.nav-date span{color:var(--text-2);font-weight:600}
+.nav-date span:before{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;margin:0 5px 1px 0;background:var(--dot)}
+.nav-date em{font-size:11px;font-style:normal;color:var(--control-link,var(--text-2))}
+.nav-amount strong{font-size:15px;color:var(--text-1);letter-spacing:-.015em;overflow-wrap:anywhere}
+.nav-relative{font-size:12px;font-weight:600}
+.nav-high .nav-relative{color:var(--dn-soft)}
+.nav-low .nav-relative{color:var(--up-soft)}
+.nav-relative.neutral{color:var(--text-3)}
+.nav-compare{grid-column:1/-1;font-size:11px;line-height:1.5;overflow-wrap:anywhere}
+#page-overview .term-nav-chart .nav-chart-wrap{min-height:108px}
+@container (max-width:540px){
+ .nav-extreme.nav-high{padding-right:6px}
+ .nav-extreme.nav-low{padding-left:9px}
+ .nav-date,.nav-amount{gap:0 5px}
+ .nav-date{font-size:11px}
+ .nav-amount strong{font-size:14px}
+ .nav-date em{order:1}
+ .nav-date time{order:2}
+}
+@container (max-width:440px){
+ .nav-date time,.nav-relative{flex-basis:100%}
+}

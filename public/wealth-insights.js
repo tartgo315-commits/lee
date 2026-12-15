@@ -245,7 +245,64 @@ function checks(data,rows,state,date,weights){
   return alerts.sort((a,b)=>b.severity-a.severity);
 }
 function slotsName(i){return i===0?'A':'B'}
-root.WealthInsights={capture,parts,change,periods,estimatePeriod,income,budget,scenarios,stress,checks,exposures};
+// The input is the plotted series in date order. Equal values keep their first date.
+function extrema(points){
+  if(!points.length)return null;
+  let high=0,low=0;
+  points.forEach((p,i)=>{
+    if(p.cny>points[high].cny)high=i;
+    if(p.cny<points[low].cny)low=i;
+  });
+  return {high,low};
+}
+function relativeNav(last,base){
+  if(!(base>0))return '—';
+  const magnitude=Math.abs(last-base)/base*100;
+  if(magnitude===0)return '0.00%';
+  return (last<base?'−':'+')+(magnitude<.005?magnitude.toPrecision(2):magnitude.toFixed(2))+'%';
+}
+function renderExtremes(el,points,saved=points,hasLive=false){
+  if(!el)return;
+  const last=points.at(-1),limits=extrema(points);
+  el.hidden=points.length<2;
+  if(el.hidden){el.innerHTML='';el.title='';return;}
+  const price=v=>'¥'+v.toLocaleString('zh-CN',{minimumFractionDigits:2,maximumFractionDigits:2});
+  const source=hasLive?'今日估值':'最新快照';
+  const prior=hasLive?extrema(saved):null;
+  const notes=[];
+  function record(key,name,label){
+    const p=points[limits[key]],isToday=hasLive&&p===last;
+    const previous=prior&&saved[prior[key]];
+    if(previous&&p.cny!==previous.cny){
+      notes.push('较'+name.slice(0,2)+'快照 '+price(previous.cny)+'（'+previous.date+'）'+relativeNav(last.cny,previous.cny));
+    }
+    const pct=relativeNav(last.cny,p.cny);
+    return '<div class="nav-extreme nav-'+key+'"><div class="nav-date"><span>'+name+'</span>'+
+      '<time>'+p.date+'</time>'+(isToday?'<em>今日估值</em>':'')+'</div>'+
+      '<div class="nav-amount"><strong>'+price(p.cny)+'</strong><span class="nav-relative'+
+      (last.cny===p.cny||!p.cny?' neutral':'')+'">'+label+' '+pct+'</span></div></div>';
+  }
+  const cards=record('high','最高点','回撤')+record('low','最低点','上涨');
+  // Show the move between the two records when it differs from both latest comparisons.
+  const high=points[limits.high],low=points[limits.low];
+  if(last.cny<high.cny&&last.cny>low.cny){
+    notes.push(limits.high<limits.low?'高点至低点回撤 '+relativeNav(low.cny,high.cny):'低点至高点上涨 '+relativeNav(high.cny,low.cny));
+  }
+  if(!hasLive)notes.push('按 '+last.date+' 最新快照计算');
+  el.innerHTML=cards+(notes.length?'<div class="nav-compare">'+notes.join(' · ')+'</div>':'');
+  el.title='以 '+last.date+' '+source+' '+price(last.cny)+' 分别除以区间最高点和最低点后减 1。总资产变化包含出入金和汇率影响。';
+  return limits;
+}
+function extremeMarkers(limits,count,line,dark){
+  const radius=count<30?3:0;
+  if(!limits||limits.high===limits.low)return {pointRadius:radius,pointBackgroundColor:line};
+  const colors=Array(count).fill(line),sizes=Array(count).fill(radius);
+  sizes[limits.high]=sizes[limits.low]=4.5;
+  colors[limits.high]=dark?'#40dbac':'#087c60';
+  colors[limits.low]=dark?'#ff8a8c':'#c23a48';
+  return {pointRadius:sizes,pointBackgroundColor:colors};
+}
+root.WealthInsights={renderExtremes,extremeMarkers,capture,parts,change,periods,estimatePeriod,income,budget,scenarios,stress,checks,exposures};
 })(globalThis);
 
 // Keep the existing data labels and plots usable during a CDN outage.
@@ -277,8 +334,14 @@ if(typeof window!=='undefined'&&typeof document!=='undefined'&&!window.Chart){
         const max=Math.max(...v),min=Math.min(...v);
         ctx.strokeStyle=ds.borderColor||'#4778ca';ctx.lineWidth=2;
         ctx.beginPath();
-        v.forEach((x,i)=>ctx.lineTo(4+(w-8)*i/Math.max(1,v.length-1),max===min?h/2:8+(max-x)*(h-16)/(max-min)));
+        const xy=(x,i)=>[6+(w-12)*i/Math.max(1,v.length-1),max===min?h/2:8+(max-x)*(h-16)/(max-min)];
+        v.forEach((x,i)=>ctx.lineTo(...xy(x,i)));
         ctx.stroke();
+        if(Array.isArray(ds.pointRadius))v.forEach((x,i)=>{
+          if(!ds.pointRadius[i])return;
+          ctx.beginPath();ctx.arc(...xy(x,i),ds.pointRadius[i],0,Math.PI*2);
+          ctx.fillStyle=ds.pointBackgroundColor[i];ctx.fill();
+        });
       }
       c.title=this.data.labels.map((k,i)=>k+'  '+v[i].toLocaleString('zh-CN')).join('\n');
     }
