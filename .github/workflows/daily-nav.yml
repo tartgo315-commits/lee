@@ -30,7 +30,8 @@ jobs:
           const target='https://lee-dmo.pages.dev/api/daily-nav';
           const auth=new URL(url);
           auth.searchParams.set('audience',target);
-          for(let i=0;i<6;i++){
+          const attempts=event==='schedule'?6:4;
+          for(let i=0;i<attempts;i++){
             try{
               const r=await fetch(auth,{headers:{Authorization:'Bearer '+token},redirect:'error',signal:AbortSignal.timeout(12000)});
               if(!r.ok)throw Error();
@@ -47,7 +48,7 @@ jobs:
               }
               console.log('Job not ready, HTTP '+res.status+' stage '+(res.headers.get('X-NAV-Job')||'gateway'));
             }catch{console.log('Trigger not available');}
-            if(i<5)await wait(22000);
+            if(i+1<attempts)await wait(event==='schedule'?22000:14000);
           }
           process.exit(1);
           NODE

@@ -8,8 +8,11 @@ const W=globalThis.WealthMath, sessions=globalThis.StockSessions;
 const valid=n=>Number.isFinite(n)&&n>0;
 const safely=async job=>{try{return await job();}catch{return null;}};
 async function json(fetcher,url){
-  const r=await fetcher(url,{headers:{Accept:'application/json','User-Agent':'Mozilla/5.0'},redirect:'error',signal:AbortSignal.timeout(5400)});
-  return r.ok?r.json():null;
+  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),5500);
+  try{
+    const r=await fetcher(url,{headers:{Accept:'application/json','User-Agent':'Mozilla/5.0'},signal:controller.signal});
+    return r.ok?await r.json():null;
+  }finally{clearTimeout(timer);}
 }
 async function chart(fetcher,symbol,currency,extended=false){
   const data=await json(fetcher,'https://query1.finance.yahoo.com/v8/finance/chart/'+encodeURIComponent(symbol)+'?interval=1m&range=1d'+(extended?'&includePrePost=true':''));

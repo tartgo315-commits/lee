@@ -23,8 +23,12 @@ export async function schedulerEvent(header,now,fetcher=fetch,stage=()=>{}){
   if(!Number.isFinite(claims.iat)||!Number.isFinite(claims.exp)||claims.exp<=sec||claims.iat>sec+30||claims.iat<sec-600||
      (claims.nbf!==undefined&&(!Number.isFinite(claims.nbf)||claims.nbf>sec+30)))return null;
   stage('issuer-keys');
-  const response=await fetcher(issuer+'/.well-known/jwks',{headers:{Accept:'application/json','User-Agent':'Daily-NAV'},redirect:'error',signal:AbortSignal.timeout(6000)});
-  if(!response.ok)return null;
+  const abort=new AbortController(),timer=setTimeout(()=>abort.abort(),8000);
+  let response;
+  try{
+    response=await fetcher(issuer+'/.well-known/jwks',{headers:{Accept:'application/json','User-Agent':'Mozilla/5.0'},signal:abort.signal});
+  }finally{clearTimeout(timer);}
+  if(!response.ok){stage('issuer-http-'+response.status);return null;}
   stage('key-selection');
   const jwk=(await response.json()).keys.find(k=>k.kid===head.kid&&k.kty==='RSA'&&(!k.use||k.use==='sig'));
   if(!jwk)return null;
