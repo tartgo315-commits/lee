@@ -6,22 +6,31 @@ const issuer='https://token.actions.githubusercontent.com';
 const audience='https://lee-dmo.pages.dev/api/daily-nav';
 const repo='tartgo315-commits/lee';
 const workflow=repo+'/.github/workflows/daily-nav.yml@refs/heads/main';
-const decode=s=>Uint8Array.from(atob(s.replace(/-/g,'+').replace(/_/g,'/')),c=>c.charCodeAt(0));
+const decode=s=>Uint8Array.from(atob(s.replace(/-/g,'+').replace(/_/g,'/').padEnd(Math.ceil(s.length/4)*4,'=')),c=>c.charCodeAt(0));
 const parse=s=>JSON.parse(new TextDecoder().decode(decode(s)));
 
-export async function schedulerEvent(header,now,fetcher=fetch){
+export async function schedulerEvent(header,now,fetcher=fetch,stage=()=>{}){
   if(!header||header.length>10000||!/^Bearer [\w-]+\.[\w-]+\.[\w-]+$/.test(header))return null;
+  stage('decode');
   const [h,p,sig]=header.slice(7).split('.'),head=parse(h),claims=parse(p),sec=now/1000;
-  if(head.alg!=='RS256'||typeof head.kid!=='string'||claims.iss!==issuer||claims.aud!==audience||
-     claims.repository!==repo||String(claims.repository_id)!=='1184373083'||String(claims.repository_owner_id)!=='268928292'||
-     claims.workflow_ref!==workflow||claims.ref!=='refs/heads/main'||!['schedule','push','workflow_dispatch'].includes(claims.event_name)||
-     !Number.isFinite(claims.iat)||!Number.isFinite(claims.exp)||claims.exp<=sec||claims.iat>sec+30||claims.iat<sec-600||
+  stage('issuer');
+  if(head.alg!=='RS256'||typeof head.kid!=='string'||claims.iss!==issuer||claims.aud!==audience)return null;
+  stage('repository');
+  if(claims.repository!==repo||String(claims.repository_id)!=='1184373083'||String(claims.repository_owner_id)!=='268928292')return null;
+  stage('workflow');
+  if(claims.workflow_ref!==workflow||claims.ref!=='refs/heads/main'||!['schedule','push','workflow_dispatch'].includes(claims.event_name))return null;
+  stage('time');
+  if(!Number.isFinite(claims.iat)||!Number.isFinite(claims.exp)||claims.exp<=sec||claims.iat>sec+30||claims.iat<sec-600||
      (claims.nbf!==undefined&&(!Number.isFinite(claims.nbf)||claims.nbf>sec+30)))return null;
-  const response=await fetcher(issuer+'/.well-known/jwks',{redirect:'error',signal:AbortSignal.timeout(6000)});
+  stage('issuer-keys');
+  const response=await fetcher(issuer+'/.well-known/jwks',{headers:{Accept:'application/json','User-Agent':'Daily-NAV'},redirect:'error',signal:AbortSignal.timeout(6000)});
   if(!response.ok)return null;
+  stage('key-selection');
   const jwk=(await response.json()).keys.find(k=>k.kid===head.kid&&k.kty==='RSA'&&(!k.use||k.use==='sig'));
   if(!jwk)return null;
-  const key=await crypto.subtle.importKey('jwk',jwk,{name:'RSASSA-PKCS1-v1_5',hash:'SHA-256'},false,['verify']);
+  stage('import');
+  const key=await crypto.subtle.importKey('jwk',{kty:'RSA',e:jwk.e,n:jwk.n,alg:'RS256'},{name:'RSASSA-PKCS1-v1_5',hash:'SHA-256'},false,['verify']);
+  stage('signature');
   return (await crypto.subtle.verify('RSASSA-PKCS1-v1_5',key,decode(sig),new TextEncoder().encode(h+'.'+p)))?claims.event_name:null;
 }
 
@@ -42,11 +51,11 @@ export async function onRequest({request,env}){
   const reply=(status,tag='')=>new Response(null,{status,headers:{'Cache-Control':'no-store',...(tag?{'X-NAV-Job':tag}:{})}});
   if(request.method!=='POST'||request.url!==audience||request.body&&request.headers.get('Content-Length')!=='0')return reply(405);
   if(!env.SITE_PASSWORD||!env.SITE_AUTH_SECRET||!env.LEDGER_DB||!(env.LEDGER_SYNC_SECRET?.length>=32))return reply(503);
-  let event;
+  let event,stage='authorization';
   try{
-    event=await sameSite(request,env)?'site':await schedulerEvent(request.headers.get('Authorization'),Date.now());
-  }catch{return reply(403);}
-  if(!event)return reply(403);
+    event=await sameSite(request,env)?'site':await schedulerEvent(request.headers.get('Authorization'),Date.now(),fetch,s=>{stage=s;});
+  }catch{return reply(403,stage);}
+  if(!event)return reply(403,stage);
   const dry=event==='push'||event==='workflow_dispatch';
   try{
     const status=await runDailyNav(env,{dry});

@@ -36,12 +36,16 @@ jobs:
               if(!r.ok)throw Error();
               const {value}=await r.json();
               if(!value)throw Error();
+              const claims=JSON.parse(Buffer.from(value.split('.')[1],'base64url'));
+              const expected={aud:target,iss:'https://token.actions.githubusercontent.com',repository:process.env.GITHUB_REPOSITORY,repository_id:process.env.GITHUB_REPOSITORY_ID,repository_owner_id:process.env.GITHUB_REPOSITORY_OWNER_ID,workflow_ref:process.env.GITHUB_WORKFLOW_REF,ref:process.env.GITHUB_REF,event_name:event};
+              const mismatched=Object.keys(expected).filter(k=>String(claims[k])!==expected[k]);
+              if(mismatched.length)console.log('Identity field mismatch: '+mismatched.join(','));
               const res=await fetch(target,{method:'POST',redirect:'error',signal:AbortSignal.timeout(36000),headers:{Authorization:'Bearer '+value}});
               if(res.status===204&&res.headers.get('X-NAV-Job')===(event==='schedule'?'ok':'validated')){
                 console.log(event==='schedule'?'Daily job acknowledged':'Read-only check passed');
                 process.exit(0);
               }
-              console.log('Job not ready, HTTP '+res.status);
+              console.log('Job not ready, HTTP '+res.status+' stage '+(res.headers.get('X-NAV-Job')||'gateway'));
             }catch{console.log('Trigger not available');}
             if(i<5)await wait(22000);
           }
