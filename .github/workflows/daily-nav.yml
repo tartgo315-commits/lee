@@ -1,0 +1,49 @@
+name: Daily NAV
+on:
+  schedule:
+    # 22:00 Asia/Shanghai. Later calls only retry missed days.
+    - cron: '0,37 14 * * *'
+    - cron: '21 15 * * *'
+  push:
+    branches: [main]
+    paths:
+      - 'functions/api/daily-nav.js'
+      - 'functions/_daily-*.js'
+  workflow_dispatch:
+permissions:
+  id-token: write
+concurrency:
+  group: daily-nav
+  cancel-in-progress: false
+jobs:
+  trigger:
+    if: github.repository_id == '1184373083' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 7
+    steps:
+      - name: Call the private scheduler (non-scheduled runs only validate)
+        shell: bash
+        run: |
+          node --input-type=module <<'NODE'
+          import {setTimeout as wait} from 'node:timers/promises';
+          const {ACTIONS_ID_TOKEN_REQUEST_URL:url,ACTIONS_ID_TOKEN_REQUEST_TOKEN:token,GITHUB_EVENT_NAME:event}=process.env;
+          const target='https://lee-dmo.pages.dev/api/daily-nav';
+          const auth=new URL(url);
+          auth.searchParams.set('audience',target);
+          for(let i=0;i<6;i++){
+            try{
+              const r=await fetch(auth,{headers:{Authorization:'Bearer '+token},redirect:'error',signal:AbortSignal.timeout(12000)});
+              if(!r.ok)throw Error();
+              const {value}=await r.json();
+              if(!value)throw Error();
+              const res=await fetch(target,{method:'POST',redirect:'error',signal:AbortSignal.timeout(36000),headers:{Authorization:'Bearer '+value}});
+              if(res.status===204&&res.headers.get('X-NAV-Job')===(event==='schedule'?'ok':'validated')){
+                console.log(event==='schedule'?'Daily job acknowledged':'Read-only check passed');
+                process.exit(0);
+              }
+              console.log('Job not ready, HTTP '+res.status);
+            }catch{console.log('Trigger not available');}
+            if(i<5)await wait(22000);
+          }
+          process.exit(1);
+          NODE
