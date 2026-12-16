@@ -240,7 +240,7 @@ body:not(.light) .wi-warn{color:#f1b66c}
  min-height:32px;font-size:12px;letter-spacing:.02em;padding:4px 10px;
  background:transparent!important;border-color:transparent!important;color:var(--text-2)!important;
 }
-:is(#ov-dash,#nav-chart-wrap) .rt:not(.active):hover{background:var(--bg-hover)!important}
+:is(#ov-dash,#nav-chart-wrap) .range-tabs .rt:not(.active):hover{background:var(--bg-hover)!important}
 :is(#ov-dash,#nav-chart-wrap) .range-tabs .rt.active{
  background:var(--control-selected)!important;border-color:var(--control-selected-border)!important;
  color:var(--control-link)!important;
@@ -277,11 +277,14 @@ body.light .nav-extreme.nav-low{--dot:#c23a48}
 @container (max-width:650px){
  .nav-extreme{grid-row:span 4;grid-template-columns:auto minmax(0,1fr);gap:2px 6px}
  .nav-date time{grid-area:2/1/3/-1;text-align:left}
- .nav-amount strong{grid-area:3/1/4/-1;font-size:clamp(12px,4.4cqi,18px)}
+ .nav-amount strong{grid-area:3/1/4/-1;font-size:clamp(12px,4.2cqi,18px)}
  .nav-relative{grid-area:4/1/5/-1;justify-self:start;font-size:12px}
  .nav-compare{font-size:11px}
 }
 @container (max-width:320px){
+ .nav-extreme.nav-high{padding-right:5px}
+ .nav-extreme.nav-low{padding-left:5px}
+ .nav-amount strong{letter-spacing:-.04em}
  .nav-date span,.nav-date time,.nav-relative{font-size:11px}
  .nav-date span{gap:4px}
  .nav-date em{font-size:10px}

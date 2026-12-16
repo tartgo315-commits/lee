@@ -93,6 +93,8 @@ const inspect=({view,mode})=>{
       ok(Math.abs(a.top-b.top)<1,selector+' alignment');
     }
     for(const record of root.querySelectorAll('.nav-extreme')){
+      const money=record.querySelector('strong');
+      ok(box(money).height<parseFloat(getComputedStyle(money).lineHeight)*1.5,'amount wrap '+box(money).width);
       let nodes=[...record.querySelectorAll('span,time,em,strong')].map(box);
       for(let i=0;i<nodes.length;i++)for(let j=i+1;j<nodes.length;j++){
         const a=nodes[i],b=nodes[j];
@@ -159,7 +161,7 @@ async function run(){
               count++;
               if(result.fails.length)errors.push(label+': '+result.fails.slice(0,5).join(', '));
               if(mode==='today'&&light)samples.push([w,view,result.w,result.h,result.y]);
-              if(mode==='today'&&(w===1440&&light||w===390&&!light)||mode==='long'&&w===320&&light){
+              if(mode==='today'&&(w===1440&&!light||w===390&&light)||mode==='long'&&w===320&&light){
                 const shot=await cdp.send('Page.captureScreenshot',{format:'jpeg',quality:79,captureBeyondViewport:true,clip:{x:0,y:0,width:w,height:900,scale:mobile?.85:.70}});
                 for(const m of shot.data.match(/.{1,6500}/g))console.log('SHOT_'+label+' '+m);
               }
