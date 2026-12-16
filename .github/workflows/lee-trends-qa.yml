@@ -55,34 +55,12 @@ jobs:
           node --version
           google-chrome --version
           node --test _test_history_tabs.mjs _test_portfolio_metrics.mjs _test_wealth_insights.mjs _test_valuation_explainer.mjs _test_overview_holdings.mjs
-          node --test .github/lee-trends-qa.cjs
-  pages:
-    runs-on: ubuntu-latest
-    timeout-minutes: 6
-    permissions:
-      checks: read
-      deployments: read
-      contents: read
-    steps:
-      - name: Read Pages checks for the exact main revision
-        uses: actions/github-script@v8
-        with:
-          script: |
-            const info = context.repo
-            const ref = '64934b199c30d53c7987f31101fd15ba68cb4c7c'
-            const isPages = s => /cloudflare|cloudflare-pages/i.test(s || '')
-            for(let i=0;i<1;i++){
-              const {data} = await github.rest.checks.listForRef({...info,ref})
-              const {data: deploys} = await github.rest.repos.listDeployments({...info,sha:ref})
-              const cf = data.check_runs.filter(c=>isPages(c.app?.slug+' '+c.name))
-              core.info('PROD: '+ref+' checks '+JSON.stringify(data.check_runs.map(c=>[c.app?.slug,c.name,c.status,c.conclusion]))+' deployments '+JSON.stringify(deploys.map(d=>[d.creator?.login,d.environment])))
-              for(const c of cf) if(c.head_sha===ref && c.conclusion==='success'){
-                core.info('PROD: confirmed Pages check '+c.id+' '+c.completed_at)
-                return
-              }
-              for(const d of deploys.filter(d=>isPages(d.creator?.login)&&d.sha===ref)){
-                const {data: statuses} = await github.rest.repos.listDeploymentStatuses({...info,deployment_id:d.id})
-                core.info('PROD: deployment '+d.id+' '+statuses[0]?.state)
-                if(statuses[0]?.state==='success' && /production/i.test(d.environment))return
-              }
-            }
+      - name: Install browser harness and CJK fonts
+        run: |
+          if [ -z "$(fc-list :lang=zh)" ]; then
+            sudo apt-get -qq update
+            sudo apt-get -qq install -y fonts-noto-cjk
+          fi
+          npm install --no-audit --no-fund --ignore-scripts --no-save playwright-core@1.56.1 chart.js@4.4.0 @fontsource-variable/inter@5.2.8 tailwindcss@3.4.17
+      - name: Check responsive layout with synthetic values only
+        run: node .github/lee-trends-qa.cjs
