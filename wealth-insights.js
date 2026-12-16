@@ -77,6 +77,11 @@ function estimatePeriod(data,state,date,base,tracking=false){
   const amounts=selected.map(flowValue);
   if(amounts.includes(null))return null;
   const net=W.sum(amounts);
+  // Modified Dietz: external flows enter at day-end. A confirmed opening is
+  // before its first day, unlike the closing balance of a saved snapshot.
+  const length=days(date,base.date)+(tracking?1:0);
+  const weighted=(amount,day)=>amount*days(date,day)/(length||1);
+  let capital=W.round(base.cny)+amounts.reduce((v,a,i)=>v+weighted(a,selected[i].date),0);
   let pending=0;
   const added=[];
   for(const e of log){
@@ -88,12 +93,15 @@ function estimatePeriod(data,state,date,base,tracking=false){
     if(flows.some(f=>f.movementId===e.id||f.id==='movement:'+e.id||e.flow?.id&&e.flow.id===f.id))continue;
     for(const c of e.changes){
       const p=c.after;
-      if(!c.before&&p?.dcaSlot&&p.currency==='CNY'&&W.number(p.amount)>0)added.push(p.amount);
+      if(!c.before&&p?.dcaSlot&&p.currency==='CNY'&&W.number(p.amount)>0){
+        added.push(p.amount);
+        capital+=W.dayIndex(e.date)==null?NaN:weighted(W.round(p.amount),e.date);
+      }
     }
   }
   const principal=W.sum(added),delta=W.sum([state.knownCny,-base.cny]);
   return {date:base.date,opening:W.round(base.cny),delta,net,principal,count:amounts.length,pending,
-    gain:W.sum([delta,-net,-principal]),estimated:true};
+    gain:W.sum([delta,-net,-principal]),capital:length>0&&Number.isFinite(capital)&&capital>=.005?capital:null,estimated:true};
 }
 function comparisons(data,state,date,history,ref,yearBase,recent,annual,perf){
   const year=date.slice(0,4),t=data.performanceTracking;
@@ -108,6 +116,7 @@ function comparisons(data,state,date,history,ref,yearBase,recent,annual,perf){
     const r=estimatePeriod(data,state,date,base,tracking);
     if(!r)return null;
     if(exact?.gain!=null){
+      if(r.net!==exact.net||r.principal!==0)r.capital=null;
       r.gain=exact.gain;r.net=exact.net;r.principal=0;
       r.estimated=!!exact.estimated||!!r.pending;
     }
@@ -115,7 +124,8 @@ function comparisons(data,state,date,history,ref,yearBase,recent,annual,perf){
     const span=days(date,base.date);
     const title=mode==='latest'?(span===1?'今日收益':'近'+span+'天收益'):
       mode==='year'?(partial?'本年已记录收益':'今年收益'):'累计收益';
-    return {...r,mode,title,partial,span};
+    const rate=r.capital!=null?r.gain/r.capital:null;
+    return {...r,rate,mode,title,partial,span};
   }
   const exact=perf.available?{gain:perf.profit,net:W.sum([perf.deposits,-perf.withdrawals]),estimated:!!state.estimated?.length}:null;
   const total=make(start||first,exact,'total');
@@ -133,7 +143,57 @@ function periods(data,rows,state,date,local,yearEnd){
   const yearBase=history.find(x=>x.date===prior)||[yearEnd,local].find(b=>b?.date===prior&&b.complete!==false&&W.number(b.cny)!=null&&b.cny>=0);
   const y=change(data,rows,state,date,yearBase);
   const display=comparisons(data,state,date,history,ref,yearBase,recent,y,perf);
-  return {display,recent,daily:recent&&days(date,recent.date)===1?recent:null,annual:y?.gain??(perf.available&&tracking.startDate===year+'-01-01'?perf.profit:null),perf};
+  return {display,recent,daily:recent&&days(date,recent.date)===1?recent:null,annual:y?.gain??(perf.available&&tracking.startDate===year+'-01-01'?perf.profit:null),perf,
+    fxPeriods:currencyPeriods(data,rows,state,date,[local,yearEnd])};
+}
+
+// Translate USD and AUD balances to CNY. Never derive currency amounts from
+// account regions (an Australian account may hold securities quoted in USD).
+function currencyPeriods(data,rows,state,date,local=[]){
+  const currencies=['USD','AUD'];
+  const before=day=>new Date((W.dayIndex(day)-1)*86400000).toISOString().slice(0,10);
+  const dates=new Map();
+  for(const s of [...(data.navHistory||[]),...local]){
+    if(!s||s.complete===false||W.dayIndex(s.date)==null||s.date>=date||W.number(s.cny)==null||s.cny<0)continue;
+    const existing=dates.get(s.date);
+    if(!existing||(s.recordedAt||'')>(existing.recordedAt||''))dates.set(s.date,s);
+  }
+  const points=[...dates.values()].sort((a,b)=>a.date.localeCompare(b.date));
+  const t=data.performanceTracking;
+  const start=t?.confirmed&&W.dayIndex(t.startDate)!=null&&t.startDate<=date&&W.number(t.openingCny)!=null&&t.openingCny>=0?t.startDate:points[0]?.date;
+  const ranges=[['今日',before(date)],['本月',before(date.slice(0,7)+'-01')],['全年',before(date.slice(0,4)+'-01-01')],['全部',start]];
+  const balances=lines=>Object.fromEntries(currencies.map(c=>[c,lines.reduce((n,x)=>n+(String(x.c).toUpperCase()===c?Number(x.a):0),0)]));
+  const current=balances(rows.map(({valuation:v})=>({c:v.currency,a:v.amount})));
+  const history=points.map(s=>{
+    const lines=snapshotReport(data,s)?.lines;
+    const valid=Array.isArray(lines)&&lines.length&&lines.every(x=>x&&x.c&&W.number(x.a)!=null&&W.number(x.v)!=null)
+      &&sum(lines,x=>x.v)===W.round(s.cny);
+    return {date:s.date,fx:s.fx,amounts:valid?balances(lines):null};
+  });
+  const canPrice=(fx,amounts)=>currencies.every(c=>!amounts[c]||W.fxRate(c,fx)!=null);
+  const hasRate=fx=>currencies.some(c=>W.fxRate(c,fx)!=null);
+  const impact=(c,a,b,amount)=>amount?amount*(W.fxRate(c,b)-W.fxRate(c,a)):0;
+  return ranges.map(([label,target])=>{
+    const missing=reason=>({label,reason,total:null});
+    if(!state.complete||!rows.length||rows.some(({valuation:v})=>!v.complete||W.number(v.amount)==null))return missing('当前估值不完整');
+    const i=history.findIndex(s=>s.date>=target&&hasRate(s.fx)&&canPrice(s.fx,s.amounts||current));
+    if(i<0)return missing(label==='今日'?'缺昨日汇率':'缺可比汇率');
+    const base=history[i],partial=base.date!==target;
+    // Use the same method throughout a period. Older daily snapshots can
+    // retain rates after their individual position reports have expired.
+    const segments=history.slice(i);
+    const endFx=j=>j+1<segments.length?segments[j+1].fx:data.fx;
+    const historical=segments.every((s,j)=>s.amounts&&canPrice(s.fx,s.amounts)&&canPrice(endFx(j),s.amounts));
+    if(!historical&&(!canPrice(base.fx,current)||!canPrice(data.fx,current)))return missing('汇率不完整');
+    if(!historical&&!currencies.some(c=>current[c]))return missing('缺历史外币余额');
+    const values=currencies.map(c=>{
+      const raw=historical?segments.reduce((v,s,j)=>v+impact(c,s.fx,endFx(j),s.amounts[c]),0)
+        :impact(c,base.fx,data.fx,current[c]);
+      // Avoid losing a cent at a half-cent boundary from binary FX subtraction.
+      return W.round(raw.toFixed(8));
+    });
+    return {label,date:base.date,partial,historical,usd:values[0],aud:values[1],total:W.sum(values)};
+  });
 }
 function underlying(p){
   if(p.type==='stock_us'){
@@ -305,7 +365,7 @@ function extremeMarkers(limits,count,line,dark){
   colors[limits.low]=dark?'#ff8a8c':'#c23a48';
   return {pointRadius:sizes,pointBackgroundColor:colors};
 }
-root.WealthInsights={renderExtremes,extremeMarkers,capture,parts,change,periods,estimatePeriod,income,budget,scenarios,stress,checks,exposures};
+root.WealthInsights={renderExtremes,extremeMarkers,capture,parts,change,periods,estimatePeriod,income,budget,scenarios,stress,checks,exposures,currencyPeriods};
 })(globalThis);
 
 // Keep the existing data labels and plots usable during a CDN outage.

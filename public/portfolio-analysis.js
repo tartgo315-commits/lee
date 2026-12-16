@@ -6,6 +6,8 @@ const num=(v,n=2)=>Number(v).toLocaleString('zh-CN',{minimumFractionDigits:n,max
 const money=(v,n=2)=>v==null?'—':(v<0?'−':'')+'¥'+num(Math.abs(v),n);
 const signed=(v,n=2)=>v==null?'—':'<span class="'+(v>=0?'pa-up':'pa-down')+'">'+(v>0?'+':'')+money(v,n)+'</span>';
 const pct=v=>Number.isFinite(v)?num(v*100,1)+'%':'—';
+const returnPct=v=>Number.isFinite(v)?'<span class="wi-rate '+(v<0?'pa-down':'pa-up')+'">'+
+  (v>0?'+':v<0?'−':'')+num(Math.abs(v)*100,2)+'%</span>':'—';
 const metric=(name,value,note='')=>'<div><span>'+name+'</span><strong>'+value+'</strong><small>'+note+'</small></div>';
 const metrics=(...items)=>'<div class="pa-metrics">'+items.join('')+'</div>';
 const panel=(title,body,extra='')=>'<section class="pa-panel"><div class="pa-head"><h3>'+title+'</h3>'+extra+'</div>'+body+'</section>';
@@ -43,6 +45,11 @@ function actionChip(a,label,kind=''){
   return '<button class="wi-chip '+kind+'" type="button" data-insight="'+a+'">'+h(label)+'</button>';
 }
 function jump(a){
+  if(a==='currency'){
+    jump('gain');
+    requestAnimationFrame(()=>$('currency')?.scrollIntoView({block:'start',behavior:'instant'}));
+    return;
+  }
   if(a==='returns')return showPage('history',{tab:'returns'});
   if(a==='goal')return openGoalEdit();
   if(a==='btc')return refreshBtcPrice(true);
@@ -52,46 +59,93 @@ function jump(a){
   if(!NAV.some(([k])=>k===a))return;
   tab=a;showPage('analysis');render();window.scrollTo({top:0,behavior:'instant'});
 }
+// Keep the trend above the extra figures on phones. On larger displays the
+// currency comparison fits under the USD/AUD totals in the existing panel.
+const wideOverview=root.matchMedia?.('(min-width:741px)');
+function placeCurrency(){
+  const button=document.querySelector?.('#ov-dash .wi-currency');
+  const hero=document.querySelector?.('#ov-dash .term-nav-hero');
+  const foot=document.querySelector?.('#wi-home .wi-foot');
+  if(!button||!hero||!foot)return;
+  if(wideOverview?.matches)hero.append(button);
+  else foot.before(button);
+}
+wideOverview?.addEventListener?.('change',placeCurrency);
+function currencySummary(list){
+  if(!list?.length)return '';
+  const active=list.filter(r=>r.total!=null);
+  const fixed=active.some(r=>!r.historical),mixed=fixed&&active.some(r=>r.historical);
+  const basis=!active.length?'暂无可比数据':mixed?'快照估算 · * 按现持仓估算':'按'+(fixed?'现持仓':'快照')+'估算';
+  return '<button type="button" class="wi-currency" data-insight="currency">'+
+    '<span class="wi-fx-label">汇率影响 <small>'+basis+'</small><span>明细 ↗</span></span>'+
+    list.map(r=>{
+      const mark=mixed&&r.total!=null&&!r.historical?'*':'';
+      const start=r.partial?(r.date.slice(0,4)===today().slice(0,4)?r.date.slice(5):r.date)+' 起':'';
+      return '<span class="wi-fx-value"><span>'+r.label+mark+(start?' <small>'+h(start)+'</small>':'')+
+        '</span><strong>'+(r.total==null?'—':signed(r.total))+'</strong></span>';
+    }).join('')+'</button>';
+}
+function cashSummary(rows,state){
+  const ready=rows.length&&!rows.some(r=>r.product.type==='cash'&&!r.product.dcaSlot&&!r.valuation.complete);
+  const cash=ready?I.income(D,rows,today()).spendable:null;
+  const share=cash!=null&&state.complete&&state.knownCny>0?' · '+pct(cash/state.knownCny):'';
+  return '<button class="wi-cash" type="button" data-insight="life" title="查看现金储备，已扣除定投专款">可用现金 <b>'+
+    money(cash,0)+'</b>'+share+' ↗</button>';
+}
 function dashboard(){
   const box=document.getElementById('wi-home'),strip=document.getElementById('wi-strip');
   if(!box||!strip||!I)return;
   const rows=currentIntelligenceRows(),state=valuationStatus(),p=performance(rows,state,true);
   const pts=M.series(D,today(),state),adjusted=M.adjusted(D,pts),dd=adjusted||M.drawdown(pts);
   const qa=I.checks(D,rows,state,today(),source);
-  const card=(title,value,desc,link)=>'<button type="button" data-insight="'+link+'"><span>'+title+'</span><strong>'+value+'</strong><small>'+h(desc)+'</small></button>';
+  const card=(title,value,desc,link,rate)=>'<button type="button" data-insight="'+link+'"><span>'+title+'</span><strong>'+value+'</strong><small>'+
+    (rate===undefined?'':'<span class="wi-rate-wrap" aria-label="区间收益率">'+returnPct(rate)+'</span> ')+h(desc)+'</small></button>';
   const {latest,year,total}=p.display;
   const show=(r,label)=>{
     if(!r)return card(label,'暂无基准',state.complete?'等待可比估值':'当前估值不完整','gain');
-    const note=r.mode==='latest'&&r.span>1?' · 缺昨日估值':r.partial?' · 未覆盖全年':'';
-    return card(r.title+(r.estimated?' · 估算':''),signed(r.gain),r.date+' 起'+note,'gain');
+    const date=r.date.slice(0,4)===today().slice(0,4)?r.date.slice(5):r.date;
+    return card(r.title+(r.estimated?' · 估算':''),signed(r.gain),date+' 起','gain',r.rate);
   };
   const footer=latest?'较 '+h(latest.date)+' 资产变化 '+signed(latest.delta)+'　净入金 '+signed(latest.net)+
     (latest.principal?'　补记本金 '+money(latest.principal):''):'保留本机每日估值，下一次有可比记录时自动计算';
-  box.innerHTML='<div class="wi-caption"><b>收益与风险</b><span>'+today()+' · 人民币'+(state.estimated.length?' · 含暂估':'')+'</span></div><div class="wi-stats">'+
+  document.querySelector?.('#ov-dash .term-nav-hero .wi-currency')?.remove();
+  box.innerHTML='<div class="wi-caption"><b>收益与风险</b><span>'+today()+' · 人民币'+(state.estimated.length?' · 含暂估':'')+'</span>'+cashSummary(rows,state)+'</div><div class="wi-stats">'+
     show(latest,'今日收益')+show(year,'今年收益')+show(total,'累计收益')+
     card(adjusted?'最大回撤':'资产总额回撤',dd?pct(dd.max):'—',!dd?'需两个估值点':adjusted?'已调整出入金':'含资金进出','risk')+'</div>'+
-    '<div class="wi-foot">'+footer+actionChip('gain','查看计算明细 ↗')+'</div>';
+    currencySummary(p.fxPeriods)+'<div class="wi-foot">'+footer+actionChip('gain','查看计算明细 ↗')+'</div>';
+  placeCurrency();
   strip.innerHTML='<div class="wi-row"><b>资产体检</b>'+actionChip('health',qa.length?qa.length+' 项待查看':'查看全部',qa.some(a=>a.severity===2)?'wi-warn':'')+
     (qa.length?qa.slice(0,2).map(a=>actionChip(a.action,a.title)).join(''):'<span>暂无触发的提醒</span>')+'</div>'+
     '<div class="wi-row">'+actionChip('plan','定投对账')+actionChip('funds','持仓穿透')+actionChip('risk','压力测试')+actionChip('life','生活费与目标')+'</div>';
-  for(const el of [box,strip])if(!el.dataset.bound){el.addEventListener('click',e=>{const a=e.target.closest('[data-insight]');if(a)jump(a.dataset.insight)});el.dataset.bound='1';}
+  for(const el of [box,strip,document.querySelector?.('#ov-dash .term-nav-hero')])if(el&&!el.dataset.bound){el.addEventListener('click',e=>{const a=e.target.closest('[data-insight]');if(a)jump(a.dataset.insight)});el.dataset.bound='1';}
+}
+function currencyDetail(list){
+  if(!list?.length)return '';
+  return '<div id="pa-currency">'+panel('汇率影响估算 · 人民币',
+    table(['区间','基准日','合计','美元贡献','澳元贡献','计算依据'],list.map(r=>[
+      r.label==='全年'?'全年（截至今日）':r.label,h(r.date||'—')+(r.partial?'<small>仅覆盖部分区间</small>':''),
+      signed(r.total),signed(r.usd),signed(r.aud),h(r.reason||(r.historical?'分段按快照余额':'固定当前持仓'))]))+
+    note('今日、本月、全年分别对比昨日、上月末和上年末。全部从收益核算起点算起，未设置时从最早可比快照算起。缺少月初或年初基准时，仅显示有记录的时段。')+
+    note('有历史明细时，按每段期初的美元、澳元余额乘以该段人民币汇率变化，再逐段相加。段内交易按期末处理。缺少持仓明细时，固定今天的外币余额估算整段影响，无法还原实际汇兑盈亏。')+
+    note('金额包含外币现金和定存。澳股 ETF 按澳元计价，人民币基金的汇率因素留在净值里。各区间相互重叠，汇率影响无需再加到收益中。'))+'</div>';
 }
 function dailyPanel(rows,state){
   const p=performance(rows,state),d=p.recent;
   const periods=Object.values(p.display).filter(Boolean);
   const latest=p.display.latest;
-  if(!periods.length)return panel('收益明细',note(state.complete?'尚无可比估值。保留本机每天最近一次打开时的估值，用于下次比较。':'当前估值不完整，保留已有快照。'));
+  if(!periods.length)return panel('收益明细',note(state.complete?'尚无可比估值。保留本机每天最近一次打开时的估值，用于下次比较。':'当前估值不完整，保留已有快照。'))+currencyDetail(p.fxPeriods);
   let detail=note('截至 '+h(today())+'，总资产 '+money(state.knownCny)+'。区间收益 = 当前总资产 − 期初资产 − 已记净入金 − 另计补记本金。净入金为入金减去出金。')+
-    table(['区间','起始日','期初资产','资产变化','已记净入金','另计本金','区间收益'],periods.map(r=>[
-      h(r.title)+(r.estimated?' · 估算':''),h(r.date),money(r.opening),signed(r.delta),signed(r.net),money(r.principal),signed(r.gain)]));
+    table(['区间','区间收益','收益率','起始日','期初资产','资产变化','已记净入金','另计本金','加权本金'],periods.map(r=>[
+      h(r.title)+(r.estimated?' · 估算':''),signed(r.gain),returnPct(r.rate),h(r.date),money(r.opening),signed(r.delta),signed(r.net),money(r.principal),money(r.capital)]))+
+    note('区间收益率按修正迪茨法估算，用区间收益除以加权本金。入出金和另计本金按日末发生、区间剩余天数加权。加权本金不为正或数据不足时显示「—」。这里显示区间回报，未做年化。');
   if(latest?.span>1)detail+=note('没有昨天的完整估值，首栏显示自 '+latest.date+' 起的 '+latest.span+' 天合计。取得昨日估值后自动显示今日收益。');
   if(p.display.year?.partial)detail+=note('缺少年初估值，今年从 '+p.display.year.date+' 起计算，未推算更早月份。');
   const opening=periods.find(r=>r.principal);
   if(opening)detail+=note('两户定投补记的 '+money(opening.principal)+' 暂作本金，在跨过补记日的区间扣除一次。若原账户已扣减且未另记出金，相应区间收益可能低估 '+money(opening.principal)+'。这里只做估算，不改账。');
   if(periods.some(r=>r.pending))detail+=note('未单独登记为出入金的券商持仓和现金更正按账内变动处理。未记流水和历史更正会影响估算。');
   detail+=note('各区间有重叠，不能相加。旧快照按当日结束时的余额计算。本机保留每天最近一次可用估值，跨设备使用账本快照。');
-  if(d?.fx!=null&&d.gain!=null)detail+=table(['变动来源','人民币'],[...Object.entries(d.groups).map(([k,v])=>[h(k),signed(v)]),['汇率影响',signed(d.fx)],['交易、分红、对账及其他差额',signed(d.other)]])+note('持有数量未变的资产按当前汇率拆分价差，期初原币余额用于计算汇率影响。数量变动、手工对账等计入其他差额。');
-  return panel('收益计算明细',detail,button('returns','查看核算记录'));
+  if(d?.fx!=null&&d.gain!=null)detail+=table(['变动来源','人民币'],[...Object.entries(d.groups).map(([k,v])=>[h(k),signed(v)]),['持仓数量未变部分的汇率影响',signed(d.fx)],['交易、分红、对账及其他差额',signed(d.other)]])+note('持有数量未变的资产按当前汇率拆分价差，期初原币余额用于计算汇率影响。数量变动、手工对账等计入其他差额。');
+  return panel('收益计算明细',detail,button('returns','查看核算记录'))+currencyDetail(p.fxPeriods);
 }
 function stressPanel(rows,state){
   const total=state.knownCny;

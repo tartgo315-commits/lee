@@ -189,6 +189,68 @@ body:not(.light) .wi-warn{color:#f1b66c}
 #wi-home .wi-stats button>strong{font-size:clamp(15px,2.5cqi,19px);font-variant-numeric:tabular-nums}
 #wi-home .wi-stats button>*,#wi-home .wi-foot,#wi-strip .wi-row{min-width:0;overflow-wrap:anywhere;white-space:normal}
 #wi-home :is(.wi-caption,.wi-foot,.wi-stats small){font-size:11px;line-height:1.4}
+#wi-home .wi-caption{justify-content:flex-start;gap:2px 9px}
+#ov-dash :is(.wi-cash,.wi-currency){
+ font:inherit;cursor:pointer;max-width:100%;min-width:0;overflow-wrap:anywhere;
+ background:transparent!important;border:0!important;box-shadow:none!important;
+}
+#wi-home .wi-cash{margin-left:auto;color:var(--control-link)!important;padding:3px 0;text-align:right;font-size:12px}
+#wi-home .wi-cash b{font-size:13px;color:inherit}
+#wi-home .wi-stats small{display:flex;flex-wrap:wrap;gap:0 7px;align-items:baseline}
+#wi-home .wi-rate-wrap{font-size:12px;font-weight:600}
+#ov-dash .wi-currency{
+ display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:3px 6px;width:100%;
+ padding:5px 0 0;border-top:1px solid var(--border)!important;border-radius:0!important;
+ text-align:left;color:var(--text-2)!important;font-size:12px;line-height:1.4;
+}
+#ov-dash .term-nav-hero .wi-currency{margin-top:9px;flex:none}
+#ov-dash :is(.wi-currency,.wi-cash):hover{background:var(--bg-hover)!important}
+#ov-dash .wi-fx-label{grid-column:1/-1;display:flex;align-items:center;flex-wrap:wrap;gap:1px 6px;font-weight:600}
+#ov-dash .wi-fx-label>span{margin-left:auto;color:var(--control-link);font-weight:500}
+#ov-dash .wi-currency small{color:var(--text-3);font-weight:400;font-size:11px}
+#ov-dash .wi-fx-value{min-width:0;display:grid;grid-row:span 2;grid-template-rows:subgrid;row-gap:0}
+#ov-dash .wi-fx-value strong{font-size:clamp(12px,2.95cqi,14px);font-weight:600;font-variant-numeric:tabular-nums;letter-spacing:-.02em}
+#pa-currency{scroll-margin-top:170px}
+@container (max-width:316px){
+ #ov-dash .wi-currency{gap:4px 8px}
+ #ov-dash .wi-fx-value{display:grid;grid-row:span 2;align-items:start;grid-template-columns:minmax(0,1fr)}
+}
+@media(max-width:660px){
+ #pa-currency .pa-scroll{margin-top:0}
+ #pa-currency :is(table,tbody){display:block}
+ #pa-currency thead{position:absolute;clip-path:inset(50%);height:1px;width:1px;overflow:hidden}
+ #pa-currency tbody tr{
+  display:grid;grid-template-columns:repeat(3,minmax(0,1fr));align-items:baseline;
+  border-bottom:1px solid var(--border);padding:8px 0;gap:5px 3px;
+ }
+ #pa-currency .pa-scroll td{
+  position:static;min-width:0;max-width:none;white-space:normal;overflow-wrap:anywhere;
+  padding:0;box-shadow:none;background:transparent;border:0;text-align:left;letter-spacing:-.02em;font-size:12px;
+ }
+ #pa-currency td:first-child{font-weight:600}
+ #pa-currency td:nth-child(2){font-size:11px;color:var(--text-3)}
+ #pa-currency td:nth-child(2) small{font-size:10px}
+ #pa-currency td:nth-child(6){grid-area:1/3;color:var(--text-3);font-size:11px}
+ #pa-currency td:nth-child(3)::before{content:'合计'}
+ #pa-currency td:nth-child(4)::before{content:'美元贡献'}
+ #pa-currency td:nth-child(5)::before{content:'澳元贡献'}
+ #pa-currency td::before{display:block;color:var(--text-3);font-size:11px}
+}
+@container (max-width:399px){
+ #ov-dash .wi-currency{grid-template-columns:repeat(2,minmax(0,1fr));gap:3px 12px}
+ #ov-dash .wi-fx-value{display:flex;grid-row:auto;align-items:baseline;justify-content:space-between;gap:0 3px;flex-wrap:wrap}
+ #ov-dash .wi-fx-value>span{max-width:100%}
+ #ov-dash .wi-fx-value strong{max-width:100%}
+}
+@container (max-width:520px){
+ #wi-home .wi-caption>span{display:none}
+ #wi-home .wi-cash{min-height:32px}
+}
+@container (max-width:316px){
+ #wi-home .wi-cash{font-size:11px}
+ #wi-home .wi-cash b{font-size:12px}
+ #wi-home .wi-rate-wrap{font-size:11px}
+}
 #wi-home .wi-chip,#wi-strip .wi-chip{font-size:12px;padding:4px 8px;min-height:30px}
 @media(min-width:1180px) and (max-width:1330px){
  #wi-home .wi-stats button>span{font-size:12px;text-wrap:balance}

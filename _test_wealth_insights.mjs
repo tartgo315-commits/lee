@@ -87,6 +87,69 @@ assert.equal(I.stress(rows(now),I.scenarios[4]).lo,W.round(781*(.70*.92-1)));
 const interest={...now,movementLog:[{kind:'interest',currency:'USD',delta:10,date:'2026-12-14'}]};
 assert.equal(I.income(interest,rows(interest),'2026-12-14').annual,71);
 console.log('PASS daily bridge, no invented history, budget and correlated shocks');
+{
+  const cash=(currency,amount)=>({type:'cash',id:currency,currency,amount});
+  const snap=(date,usd,aud,u,a)=>{
+    const d={fx:{USD:usd,AUD:aud},products:[cash('USD',u),cash('AUD',a)]};
+    return {date,cny:info(d).knownCny,fx:d.fx,report:I.capture(rows(d),d,date)};
+  };
+  const first=snap('2025-08-22',7,4.5,500,200);
+  const year=snap('2025-12-31',7.1,4.5,100,300);
+  const month=snap('2026-11-30',7.2,4.4,200,100);
+  const prior=snap('2026-12-13',7.3,4.6,250,100);
+  const d={products:[cash('USD',1000),cash('AUD',200),cash('CNY',800)],fx:{USD:7.2,AUD:4.7},
+    navHistory:[prior,year,month,first,{...first,date:'2026-12-14'},{...first,date:'2099-02-01'}]};
+  const fx=(ledger,day='2026-12-14',local=[])=>I.currencyPeriods(ledger,rows(ledger),info(ledger),day,local);
+  const frozen=JSON.stringify(d);
+  const values=fx(d);
+  assert.deepEqual(Array.from(values,x=>x.label),['今日','本月','全年','全部']);
+  assert.deepEqual(Array.from(values,x=>x.total),[-15,25,5,55]);
+  assert.equal(values[0].usd,-25);
+  assert.equal(values[0].aud,10);
+  assert.ok(values.every(x=>x.historical&&!x.partial&&x.total===W.sum([x.usd,x.aud])));
+  const legacy={...d,navHistory:[{...year,report:null},month,prior]};
+  const alt=fx(legacy);
+  assert.ok(alt[0].historical&&alt[1].historical&&!alt[2].historical);
+  assert.equal(alt[2].total,140);
+  assert.equal(alt[3].date,year.date);
+  assert.equal(fx({...legacy,performanceTracking:{confirmed:true,startDate:month.date,openingCny:1}})[3].total,25);
+  const short=fx({...d,navHistory:[prior]});
+  assert.ok(short[1].partial&&short[2].partial&&!short[0].partial);
+  assert.equal(fx({...d,navHistory:[month]})[0].total,null);
+  assert.equal(fx({...d,navHistory:[]},'2026-12-14',[prior])[0].total,-15);
+  const auto={...prior,report:undefined,source:'automatic',recordedAt:'2026-12-13T14:00:00Z'};
+  const automatic={...d,navHistory:[auto],dailyNav:{reports:[{...prior.report,recordedAt:auto.recordedAt}]}};
+  assert.equal(fx(automatic)[0].total,-15);
+  assert.equal(fx({...d,navHistory:[{...prior,fx:{USD:7}}]})[0].total,null);
+  assert.equal(fx({...d,navHistory:[{...prior,complete:false}]})[0].total,null);
+  assert.ok(fx({...d,fx:{USD:7.2}}).every(r=>r.total==null));
+  assert.ok(fx({...d,navHistory:[]}).every(r=>r.total==null));
+  assert.equal(fx({...d,fx:prior.fx})[0].total,0);
+  assert.equal(fx({...d,navHistory:[snap(prior.date,7.1,4.7,.15,0)]})[0].usd,.02);
+  assert.deepEqual(Array.from(fx(d,'2026-01-01'),x=>x.total),[70,70,70,120]);
+  const leap=fx({...d,navHistory:[{...month,date:'2024-02-29'}]},'2024-03-01');
+  assert.equal(leap[0].total,30);assert.equal(leap[1].total,30);
+  assert.equal(JSON.stringify(d),frozen);
+  console.log('PASS four FX periods, changing balances, historical and fixed holdings, partial and missing baselines');
+}
+{
+  const d={...start,performanceTracking:{confirmed:true,openingCny:100000,startDate:'2026-06-01'},
+    products:[{...start.products[0],amount:135000}],cashFlows:[
+      {date:'2026-06-06',type:'withdrawal',currency:'CNY',amount:2000,id:'w'},
+      {date:'2026-06-11',type:'deposit',currency:'CNY',amount:20000,id:'d'}
+    ],navHistory:[{date:'2026-05-31',cny:100000}]};
+  const summary=data=>I.periods(data,rows(data),info(data),'2026-06-30').display;
+  for(const period of Object.values(summary(d))){
+    assert.equal(period.gain,17000);
+    assert.equal(W.round(period.capital),111066.67);
+    assert.equal(W.round(period.rate*100),15.31);
+  }
+  assert.equal(periods.display.latest.rate,81/2700);
+  assert.equal(summary({...d,cashFlows:[],performanceTracking:null,navHistory:[{date:'2026-06-29',cny:0}]}).total.rate,null);
+  const excluded={...d,performanceTracking:{...d.performanceTracking,includedFlowIds:['d']}};
+  assert.equal(summary(excluded).total.capital,98400);
+  console.log('PASS flow-weighted period returns, zero denominator, tracking and snapshot boundaries');
+}
 const ts=Date.now();
 async function price(values){
   return fetchBtcUsd(async u=>{
@@ -169,10 +232,13 @@ Object.assign(c,{D:reviewed,document:{getElementById:id=>dom[id],addEventListene
 vm.runInContext(fs.readFileSync('public/portfolio-analysis.js','utf8'),c);
 c.PortfolioAnalysis.dashboard();
 const cards=dom['wi-home'].innerHTML;
+assert.match(cards,/可用现金.*¥30,900.*75.6%/);
+assert.match(cards,/wi-rate.*汇率影响.*今日.*本月.*全年.*全部/);
 for(const term of ['近12天收益 · 估算','本年已记录收益 · 估算','累计收益 · 估算','+¥50.00','+¥10,050.00','补记本金 ¥10,000.00'])assert.ok(cards.includes(term),term);
 c.PortfolioAnalysis.render();
 assert.match(dom['pa-body'].innerHTML,/收益计算明细/);
 assert.match(dom['pa-body'].innerHTML,/起始日/);
+assert.match(dom['pa-body'].innerHTML,/收益率.*加权本金.*汇率影响估算.*美元贡献.*澳元贡献/);
 assert.equal(JSON.stringify(reviewed),frozen);
 day='2026-12-15';reviewed.products[0].amount+=18;
 c.PortfolioAnalysis.dashboard();
