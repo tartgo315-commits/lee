@@ -25,8 +25,11 @@ assert.ok(css.includes('#ov-extremes')&&css.includes('--control-link'));
 fs.writeFileSync('layout.html',overview+history);
 fs.writeFileSync('preflight.css','@tailwind base;\n@tailwind utilities;\n');
 execFileSync('node_modules/.bin/tailwindcss',['-i','preflight.css','--content','layout.html','-o','base.css']);
+const iconBase='node_modules/@tabler/icons-webfont/dist/';
+const iconData=fs.readFileSync(iconBase+'fonts/tabler-icons.woff2').toString('base64');
+const icons=read(iconBase+'tabler-icons.min.css').replace(/@font-face\s*\{[^}]*\}/,'@font-face{font-family:"tabler-icons";src:url(data:font/woff2;base64,'+iconData+')}');
 const font=fs.readFileSync('node_modules/@fontsource-variable/inter/files/inter-latin-wght-normal.woff2').toString('base64');
-const doc='<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><style>@font-face{font-family:Inter;font-weight:100 900;src:url(data:font/woff2;base64,'+font+')}\n'+read('base.css')+'\n'+css+'</style></head><body><div class="main-wrap"><div class="main">'+overview+history+'</div></div></body></html>';
+const doc='<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><style>@font-face{font-family:Inter;font-weight:100 900;src:url(data:font/woff2;base64,'+font+')}\n'+read('base.css')+icons+'\n'+css+'</style></head><body><div class="main-wrap"><div class="main">'+overview+history+'</div></div></body></html>';
 const charts=part('const fmt=(n,d=0)','function toCNY(v,c)')+'\n'+part('function setRange(days,btn)','// ══ REGION PAGE')+'\n'+part('let _navChartInst=null;', 'const HISTORY_TABS=');
 const mock=()=>{
   window.today=()=> '2031-06-30';
@@ -79,6 +82,7 @@ const inspect=({view,mode})=>{
   ok(root.scrollWidth<=root.clientWidth+1&&document.querySelector('.main').scrollWidth<=innerWidth+1,'page overflow');
   const chart=r(ov?'.nav-chart-wrap':'.history-chart-plot');
   ok(chart.height>=(ov?179:259)&&chart.width>innerWidth*.4,'plot '+chart.width+' x '+chart.height);
+  if(!empty)ok(chart.bottom<=r('.nav-extremes').top+1,'chart placement');
   const cv=get(ov?'#chart-ov':'#nav-history-chart');
   ok(get('.nav-extremes').hidden===empty,'record visibility');
   ok(r(ov?'#ov-trend-empty':'#nav-chart-empty').height>0===empty,'empty state');
@@ -101,7 +105,7 @@ const inspect=({view,mode})=>{
   ok(rt.every(a=>box(a).width>=43&&box(a).height>=(innerWidth<=1000?43:31)&&box(a).top===box(rt[0]).top),'range sizing');
   if(ov){
     const hero=r('.term-nav-hero'),tree=r('.term-nav-chart'),stats=r('#wi-home'),strip=r('#wi-strip');
-    ok(innerWidth<=740?Math.abs(hero.bottom-tree.top)<1:Math.abs(hero.right-tree.left)<1&&hero.top===tree.top,'panel seam');
+    ok(innerWidth<=740?Math.abs(hero.bottom-tree.top)<1:Math.abs(hero.right-tree.left)<1&&hero.top===tree.top,'panel seam '+hero.bottom+' '+tree.top);
     ok(tree.bottom<=stats.top&&stats.bottom<=strip.top,'order');
     ok(r('.term-nav-chart-foot').bottom<=chart.top,'chart controls');
     ok(getComputedStyle(get('button[data-insight="risk"]')).backgroundColor!==getComputedStyle(get('.wi-stats button')).backgroundColor,'risk');
@@ -155,7 +159,7 @@ async function run(){
               count++;
               if(result.fails.length)errors.push(label+': '+result.fails.slice(0,5).join(', '));
               if(mode==='today'&&light)samples.push([w,view,result.w,result.h,result.y]);
-              if(mode==='today'&&(w===1440&&light||w===390&&!light)){
+              if(mode==='today'&&(w===1440&&light||w===390&&!light)||mode==='long'&&w===320&&light){
                 const shot=await cdp.send('Page.captureScreenshot',{format:'jpeg',quality:79,captureBeyondViewport:true,clip:{x:0,y:0,width:w,height:900,scale:mobile?.85:.70}});
                 for(const m of shot.data.match(/.{1,6500}/g))console.log('SHOT_'+label+' '+m);
               }
@@ -175,7 +179,7 @@ async function run(){
       await page.close();
     }
     console.log('QA: width,view,plot width/height/top '+JSON.stringify(samples));
-    for(const item of errors.slice(0,22))console.log('FAIL: '+item);
+    for(const item of errors.slice(0,32))console.log('FAIL: '+item);
     console.log('RESULT: layouts '+count+', range clicks '+clicks+', errors '+errors.length);
     assert.equal(errors.length,0);
   }finally{await browser.close()}
