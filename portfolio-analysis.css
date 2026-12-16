@@ -76,7 +76,7 @@
  gap:var(--panel-gap);align-items:stretch;height:auto;font-variant-numeric:tabular-nums;
 }
 #page-overview #ov-dash>:is(.term-nav-hero,.term-nav-chart,.term-nav-goal,.term-alloc-card){
- min-width:0;height:auto;padding:10px 12px;overflow-wrap:anywhere;
+ min-width:0;height:auto;padding:10px 12px;overflow-wrap:anywhere;transition-property:border-color;
 }
 #page-overview #ov-dash>:is(.term-nav-hero,.term-nav-chart){
  order:-3;grid-row:auto;background:var(--bg-card)!important;
@@ -203,6 +203,12 @@ body:not(.light) .wi-warn{color:#f1b66c}
 }
 @media(max-width:1000px){
  #wi-home{padding:8px 10px}
+ #page-overview #ov-dash>.term-alloc-card{position:relative;min-height:0!important}
+ #ov-dash .term-alloc-card .card-title{min-height:30px;padding-right:32px;font-size:12px;gap:3px}
+ #ov-dash .term-alloc-card .term-alloc-row{justify-content:flex-start}
+ #ov-dash .term-alloc-row .ov-pie-canvas{--term-donut:28px;position:absolute;right:8px;top:9px}
+ #ov-dash .ov-pie-leg-row{grid-template-columns:7px minmax(0,1fr);gap:1px 4px}
+ #ov-dash .ov-pie-leg-dot{width:7px;height:7px}
  #wi-strip .wi-row{flex:1 1 100%;gap:6px}
  #wi-strip .wi-chip,#wi-home .wi-chip{min-height:44px}
  #page-overview #ov-dash>.term-nav-hero{grid-column:span 5}
@@ -232,13 +238,17 @@ body:not(.light) .wi-warn{color:#f1b66c}
  .wi-caption{gap:4px}
  #wi-home,#wi-strip{padding:8px 10px;gap:5px}
  #wi-home .wi-foot{
-  display:block;position:relative;min-height:45px;padding:6px 100px 4px 0;line-height:1.55;
+  display:block;position:relative;min-height:45px;padding:6px 100px 4px 0;line-height:1.55;word-break:keep-all;text-wrap:balance;
  }
  #wi-home .wi-foot span{display:inline-block}
  #wi-home .wi-foot .wi-chip{position:absolute;right:0;top:calc(50% - 22px);padding-inline:6px;font-size:11px}
  #wi-home .wi-stats button{padding-block:3px}
  #wi-strip .wi-row:last-child{display:grid;grid-template-columns:repeat(4,minmax(0,1fr))}
  #wi-strip .wi-row:last-child button{text-align:center;padding-inline:2px}
+}
+@media(max-width:359px), (min-width:500px) and (max-width:1000px){
+ #ov-dash .ov-pie-leg-row{grid-template-columns:7px auto minmax(0,1fr);align-items:baseline}
+ #ov-dash .ov-pie-leg-val{grid-column:auto;text-align:right}
 }
 @media(max-width:359px){
  #wi-strip .wi-row:last-child{grid-template-columns:repeat(2,minmax(0,1fr))}
