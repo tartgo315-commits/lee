@@ -85,6 +85,7 @@ const inspect=({view,mode})=>{
   if(!empty)ok(chart.bottom<=r('.nav-extremes').top+1,'chart placement');
   if(mode==='today'){
     if(ov&&[1440,1920].includes(innerWidth))ok(box(root).height<=550,'desktop dashboard height '+box(root).height);
+    if(ov&&innerWidth===320)ok(r('#wi-strip').top<775,'smallest screen '+r('#wi-strip').top);
     if(ov&&[375,390,430].includes(innerWidth))ok(r('#wi-strip').top<=710,'mobile shortcut position '+r('#wi-strip').top);
     if(!ov){
       ok(chart.height<=310,'history plot density');
@@ -169,9 +170,10 @@ async function run(){
               const result=await page.evaluate(inspect,{mode,view});
               count++;
               if(result.fails.length)errors.push(label+': '+result.fails.slice(0,5).join(', '));
+              if(w<=430&&mode==='today'&&view==='overview')console.log("QA: width and component sizes",w,light,await page.evaluate(()=>JSON.stringify([...document.querySelectorAll('#ov-dash>*,#wi-home>*')].map(e=>[e.id||e.className,e.offsetTop,e.offsetHeight]))));
               if(mode==='today'&&light)samples.push([w,view,result.w,result.h,result.y,result.total,result.start]);
-              if(mode==='today'&&(w===1440&&light||w===390&&!light||w===1180&&light&&view==="overview")||mode==='long'&&w===320&&light){
-                const shot=await cdp.send('Page.captureScreenshot',{format:'jpeg',quality:79,captureBeyondViewport:true,clip:{x:0,y:0,width:w,height:mobile?930:675,scale:mobile?.9:.82}});
+              if(mode==='today'&&(w===1440&&!light||w===390&&light||w===320&&light&&view==="overview"||w===430&&!light&&view==="overview")||mode==='long'&&w===320&&light){
+                const shot=await cdp.send('Page.captureScreenshot',{format:'jpeg',quality:79,captureBeyondViewport:true,clip:{x:0,y:0,width:w,height:mobile?1050:665,scale:mobile?.9:.82}});
                 for(const m of shot.data.match(/.{1,6500}/g))console.log('SHOT_'+label+' '+m);
               }
               if(mode==='today'&&(w===320||w===1440||w===390)){

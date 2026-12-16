@@ -226,11 +226,17 @@ body:not(.light) .wi-warn{color:#f1b66c}
   grid-column:1/-1;margin:calc(-1 * var(--panel-gap)) 0 0;
   border-radius:0 0 14px 14px;gap:4px;padding:3px 10px 8px!important;
  }
- #ov-dash .term-nav-chart .nav-chart-wrap{min-height:clamp(126px,33vw,154px)!important}
+ #ov-dash .term-nav-chart .nav-chart-wrap{min-height:clamp(126px,31.5vw,148px)!important}
  #page-overview #ov-dash>.term-nav-goal{grid-column:1/-1}
  #page-overview #ov-dash>.term-alloc-card{grid-column:span 6}
  .wi-caption{gap:4px}
  #wi-home,#wi-strip{padding:8px 10px;gap:5px}
+ #wi-home .wi-foot{
+  display:block;position:relative;min-height:45px;padding:6px 100px 4px 0;line-height:1.55;
+ }
+ #wi-home .wi-foot span{display:inline-block}
+ #wi-home .wi-foot .wi-chip{position:absolute;right:0;top:calc(50% - 22px);padding-inline:6px;font-size:11px}
+ #wi-home .wi-stats button{padding-block:3px}
  #wi-strip .wi-row:last-child{display:grid;grid-template-columns:repeat(4,minmax(0,1fr))}
  #wi-strip .wi-row:last-child button{text-align:center;padding-inline:2px}
 }
@@ -305,7 +311,7 @@ body.light .nav-extreme.nav-low{--dot:#c23a48}
  .nav-date time{grid-area:2/1/3/-1;text-align:left}
  .nav-amount strong{grid-area:3/1/4/-1;font-size:clamp(12px,4.15cqi,16px)}
  .nav-relative{grid-area:4/1/5/-1;justify-self:start;font-size:12px}
- .nav-compare{font-size:11px}
+ .nav-compare{font-size:11px;text-wrap:balance}
 }
 @container (max-width:320px){
  .nav-extreme.nav-high{padding-right:5px}
@@ -346,10 +352,10 @@ body.light .nav-extreme.nav-low{--dot:#c23a48}
 @media(max-width:1000px){
  :is(#ov-dash,#nav-chart-wrap) .range-tabs .rt{min-height:44px;padding:4px 7px}
 }
-@media(max-width:740px){
+@media(max-width:768px){
  #page-history .history-tabs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:2px;padding:2px}
  #page-history .history-tabs [role=tab]{min-height:44px;font-size:12px;padding:3px 1px}
- #page-history #daily-nav-status{font-size:11px;line-height:1.45}
+ #page-history #daily-nav-status{font-size:11px;line-height:1.45;text-wrap:balance}
  #page-history>div:first-child{margin-bottom:4px!important}
  #history-panel-trend #nav-chart-wrap{padding:7px 10px!important}
  #nav-chart-wrap .history-chart-plot{height:clamp(184px,24svh,240px)}
