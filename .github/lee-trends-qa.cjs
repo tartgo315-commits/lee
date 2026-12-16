@@ -81,8 +81,17 @@ const inspect=({view,mode})=>{
   const tag=e=>e.id||e.className||e.tagName;
   ok(root.scrollWidth<=root.clientWidth+1&&document.querySelector('.main').scrollWidth<=innerWidth+1,'page overflow');
   const chart=r(ov?'.nav-chart-wrap':'.history-chart-plot');
-  ok(chart.height>=(ov?179:259)&&chart.width>innerWidth*.4,'plot '+chart.width+' x '+chart.height);
+  ok(chart.height>=(ov?125:183)&&chart.width>innerWidth*.4,'plot '+chart.width+' x '+chart.height);
   if(!empty)ok(chart.bottom<=r('.nav-extremes').top+1,'chart placement');
+  if(mode==='today'){
+    if(ov&&[1440,1920].includes(innerWidth))ok(box(root).height<=550,'desktop dashboard height '+box(root).height);
+    if(ov&&[375,390,430].includes(innerWidth))ok(r('#wi-strip').top<=710,'mobile shortcut position '+r('#wi-strip').top);
+    if(!ov){
+      ok(chart.height<=310,'history plot density');
+      const tabs=[...root.querySelectorAll('.history-tabs [role=tab]')];
+      ok(tabs.every(t=>box(t).top===box(tabs[0]).top&&box(t).width>=44&&box(t).height>=(innerWidth<=1000?44:32)),'navigation sizing');
+    }
+  }
   const cv=get(ov?'#chart-ov':'#nav-history-chart');
   ok(get('.nav-extremes').hidden===empty,'record visibility');
   ok(r(ov?'#ov-trend-empty':'#nav-chart-empty').height>0===empty,'empty state');
@@ -124,7 +133,7 @@ const inspect=({view,mode})=>{
     if(e.clientWidth>0)ok(e.scrollWidth<=e.clientWidth+1,'overflow '+tag(e)+' '+e.scrollWidth+'/'+e.clientWidth);
     if(e.clientHeight>0 && /hidden|clip/.test(getComputedStyle(e).overflowY))ok(e.scrollHeight<=e.clientHeight+1,'clip '+tag(e));
   }
-  return {fails,w:Math.round(chart.width),h:Math.round(chart.height),y:Math.round(chart.y)};
+  return {fails,w:Math.round(chart.width),h:Math.round(chart.height),y:Math.round(chart.y),total:Math.round(box(root).height),start:Math.round(r(ov?"#wi-strip":"#nav-chart-wrap").top)};
 };
 async function run(){
   const browser=await chromium.launch({executablePath:'/usr/bin/google-chrome',headless:true});
@@ -160,9 +169,9 @@ async function run(){
               const result=await page.evaluate(inspect,{mode,view});
               count++;
               if(result.fails.length)errors.push(label+': '+result.fails.slice(0,5).join(', '));
-              if(mode==='today'&&light)samples.push([w,view,result.w,result.h,result.y]);
-              if(mode==='today'&&(w===1440&&!light||w===390&&light)||mode==='long'&&w===320&&light){
-                const shot=await cdp.send('Page.captureScreenshot',{format:'jpeg',quality:79,captureBeyondViewport:true,clip:{x:0,y:0,width:w,height:900,scale:mobile?.85:.70}});
+              if(mode==='today'&&light)samples.push([w,view,result.w,result.h,result.y,result.total,result.start]);
+              if(mode==='today'&&(w===1440&&light||w===390&&!light||w===1180&&light&&view==="overview")||mode==='long'&&w===320&&light){
+                const shot=await cdp.send('Page.captureScreenshot',{format:'jpeg',quality:79,captureBeyondViewport:true,clip:{x:0,y:0,width:w,height:mobile?930:675,scale:mobile?.9:.82}});
                 for(const m of shot.data.match(/.{1,6500}/g))console.log('SHOT_'+label+' '+m);
               }
               if(mode==='today'&&(w===320||w===1440||w===390)){
@@ -180,7 +189,7 @@ async function run(){
       }
       await page.close();
     }
-    console.log('QA: width,view,plot width/height/top '+JSON.stringify(samples));
+    console.log('QA: width,view,plot width/height/top,view height,strip or panel top '+JSON.stringify(samples));
     for(const item of errors.slice(0,32))console.log('FAIL: '+item);
     console.log('RESULT: layouts '+count+', range clicks '+clicks+', errors '+errors.length);
     assert.equal(errors.length,0);
