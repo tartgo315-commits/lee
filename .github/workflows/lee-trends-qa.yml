@@ -1,66 +1,30 @@
-name: LEE trend layout QA
+name: Verify LEE production Pages revision
 on:
   push:
     branches: ['qa/lee-trends-20261216']
 permissions:
+  checks: read
   contents: read
 jobs:
-  layout:
+  verify:
     runs-on: ubuntu-latest
-    timeout-minutes: 8
+    timeout-minutes: 9
     steps:
-      - uses: actions/checkout@v4
+      - name: Match Cloudflare Pages check and main SHA
+        uses: actions/github-script@v8
         with:
-          persist-credentials: false
-          sparse-checkout-cone-mode: false
-          sparse-checkout: |
-            /.github/lee-trends-qa.cjs
-            /index.html
-            /public/index.html
-            /*.css
-            /public/*.css
-            /calculation-engine.js
-            /public/calculation-engine.js
-            /movement-engine.js
-            /public/movement-engine.js
-            /ledger-workflows.js
-            /public/ledger-workflows.js
-            /portfolio-metrics.js
-            /public/portfolio-metrics.js
-            /wealth-insights.js
-            /public/wealth-insights.js
-            /index-weights.js
-            /public/index-weights.js
-            /ledger-safety.js
-            /public/ledger-safety.js
-            /portfolio-analysis.js
-            /public/portfolio-analysis.js
-            /functions/_index-funds.js
-            /public/functions/_index-funds.js
-            /functions/api/index-funds.js
-            /public/functions/api/index-funds.js
-            /lee wealth.html
-            /valuation-explainer.js
-            /functions/_btc-quote.js
-            /_test_history_tabs.mjs
-            /_test_portfolio_metrics.mjs
-            /_test_wealth_insights.mjs
-            /_test_valuation_explainer.mjs
-            /_test_overview_holdings.mjs
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 24
-      - name: Run isolated UI tests
-        run: |
-          node --version
-          google-chrome --version
-          node --test _test_history_tabs.mjs _test_portfolio_metrics.mjs _test_wealth_insights.mjs _test_valuation_explainer.mjs _test_overview_holdings.mjs
-      - name: Install browser harness and CJK fonts
-        run: |
-          if [ -z "$(fc-list :lang=zh)" ]; then
-            sudo apt-get -qq update
-            sudo apt-get -qq install -y fonts-noto-cjk
-          fi
-          npm install --no-audit --no-fund --ignore-scripts --no-save playwright-core@1.56.1 chart.js@4.4.0 @fontsource-variable/inter@5.2.8 tailwindcss@3.4.17 @tabler/icons-webfont@3.31.0
-      - name: Check responsive layout with synthetic values only
-        run: node .github/lee-trends-qa.cjs
+          script: |
+            const ref = 'dac04f59230ec3fae551229b3b1b3f00cda21e15'
+            for(let k=0; k<45; k++){
+              const {data: head} = await github.rest.git.getRef({...context.repo,ref:'heads/main'})
+              if (head.object.sha!==ref) return core.setFailed('main changed during verification')
+              const {data} = await github.rest.checks.listForRef({...context.repo,ref})
+              const match = data.check_runs.find(c=>c.app?.slug==='cloudflare-workers-and-pages' && c.name==='Cloudflare Pages' && c.head_sha===ref)
+              if(match?.status==='completed'){
+                core.info('PROD: '+JSON.stringify({sha:ref,provider:match.app.slug,name:match.name,id:match.id,conclusion:match.conclusion,completed_at:match.completed_at}))
+                if(match.conclusion!=='success') core.setFailed('Pages deployment unsuccessful')
+                return
+              }
+              await new Promise(done=>setTimeout(done,10000))
+            }
+            core.setFailed('No final Cloudflare Pages result for this revision')
