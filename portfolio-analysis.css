@@ -70,6 +70,12 @@
 @media(max-width:740px){.pa-entry{grid-template-columns:1fr 1fr}.pa-entry strong,.pa-entry label:nth-child(3){grid-column:1/-1}.pa-entry label:nth-child(3){grid-row:3}}
 @media(max-width:740px){.pa-panel .pa-scroll :is(td,th):first-child{min-width:64px;white-space:nowrap}}
 /* One panel for the current valuation and its time series. */
+@media(min-width:1001px) and (max-width:1240px){
+ /* Let the navigation fit beside sync status on smaller desktop screens. */
+ body:has(:is(#page-overview,#page-history).active) .navigation-row>#main-sidebar{max-width:100%}
+ body:has(:is(#page-overview,#page-history).active) #main-sidebar .sidebar-nav{padding-inline:12px;gap:3px}
+ body:has(:is(#page-overview,#page-history).active) #main-sidebar .nav-btn{padding-inline:8px;gap:5px}
+}
 #page-overview #ov-dash{
  --panel-gap:8px;
  display:grid;grid-template-columns:repeat(12,minmax(0,1fr));
@@ -131,6 +137,7 @@
  }
  #ov-dash:not(.is-empty) .term-goal-row{gap:8px}
  #ov-dash:not(.is-empty) .term-goal-center{font-size:12px}
+ #ov-dash #goal-eta{text-wrap:balance;word-break:keep-all}
  #ov-dash .term-alloc-card{position:relative}
  #ov-dash .term-alloc-card .card-title{min-height:32px;padding-right:38px;font-size:13px}
  #ov-dash .term-alloc-card .term-alloc-row{display:flex;align-items:stretch;justify-content:center}
@@ -183,6 +190,9 @@ body:not(.light) .wi-warn{color:#f1b66c}
 #wi-home .wi-stats button>*,#wi-home .wi-foot,#wi-strip .wi-row{min-width:0;overflow-wrap:anywhere;white-space:normal}
 #wi-home :is(.wi-caption,.wi-foot,.wi-stats small){font-size:11px;line-height:1.4}
 #wi-home .wi-chip,#wi-strip .wi-chip{font-size:12px;padding:4px 8px;min-height:30px}
+@media(min-width:1180px) and (max-width:1330px){
+ #wi-home .wi-stats button>span{font-size:12px;text-wrap:balance}
+}
 #wi-strip .wi-chip{max-width:100%;white-space:normal}
 @container (max-width:520px){
  #wi-home .wi-stats{grid-template-columns:repeat(2,minmax(0,1fr));row-gap:4px}
