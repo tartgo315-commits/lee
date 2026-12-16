@@ -1,0 +1,31 @@
+name: LEE trend layout QA
+on:
+  push:
+    branches: ['qa/lee-trends-20261216']
+permissions:
+  contents: read
+jobs:
+  layout:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /.github/lee-trends-qa.cjs
+            /index.html
+            /public/index.html
+            /*.css
+            /public/*.css
+            /wealth-insights.js
+            /portfolio-analysis.js
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Run isolated UI tests
+        run: |
+          node --version
+          google-chrome --version
+          node --test .github/lee-trends-qa.cjs
