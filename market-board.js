@@ -11,7 +11,7 @@
   const macro=['cpi','jobs','pce','gdp','retail','fed'];
   const prefix='lee.market.v1.', interval=15*60000;
   const etfs=new Set('VOO QQQ QQQM SPY IVV NDQ VTI VXUS SCHD IWM SGOV SHV BIL GLD TLT VAS VGS VEU VTS VDHG A200 VHY IOZ IAF HNDQ QQQJ VUG VT DIA ARKK'.split(' '));
-  const hosts=/^(?:www\.bls\.gov|(?:www|apps)\.bea\.gov|www\.census\.gov|www\.federalreserve\.gov|home\.treasury\.gov|(?:data|www)\.sec\.gov|abc\.xyz|nvidianews\.nvidia\.com|www\.asx\.com\.au)$/;
+  const hosts=/^(?:www\.bls\.gov|(?:www|apps)\.bea\.gov|www\.census\.gov|www\.federalreserve\.gov|home\.treasury\.gov|(?:data|www)\.sec\.gov|abc\.xyz|nvidianews\.nvidia\.com|news\.skhynix\.com|www\.asx\.com\.au)$/;
   const data=Object.create(null);
   let symbols=[],filter=0,zone=0,busy=false,folded=false,plot=false,started=0,poll;
   const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
@@ -100,14 +100,16 @@
     const d=data[symbol];
     if(!d?.values)return empty(symbol,d);
     const v=d.values;
-    const date=d.releasedDay?esc(d.releasedDay)+'（美国）':'日期未核实';
+    const date=d.releasedDay?esc(d.releasedDay)+'（'+esc(d.location||'美国')+'）':'日期未核实';
     const announced=d.announced?.at?link(d.announced.source,d.announced.approx?'公司预告约':'公司预告')+' '+time(d.announced.at,true):'具体时刻未核实';
-    const numbers=metrics(v.revenue!=null?metric('营收 · 亿美元',fmt(v.revenue,Number.isInteger(v.revenue)?0:2)):'',
-      v.eps!=null?metric('稀释每股收益','$'+fmt(v.eps,2)):'');
+    const numbers=v.revenueWon!=null?metrics(metric('营收 · 万亿韩元',fmt(v.revenueWon,4)),metric('营业利润 · 万亿韩元',fmt(v.operatingWon,4))):
+      metrics(v.revenueThousands!=null?metric('营收 · 千美元',fmt(v.revenueThousands,0)):
+        v.revenue!=null?metric(v.revenueLabel||'营收 · 亿美元',fmt(v.revenue,Number.isInteger(v.revenue)?0:2)):'',
+        v.eps!=null?metric('稀释每股收益',(v.eps<0?'−$':'$')+fmt(Math.abs(v.eps),2)):'');
     return '<article class="mk-cell" data-feed="'+esc(symbol)+'"><h3>'+esc(symbol)+' <em>'+esc(d.company)+'</em><span>'+esc(d.period)+'</span></h3>'+
       '<div class="mk-released">公布 '+date+' · '+announced+' '+flag(d)+'</div>'+
-      '<div class="mk-released">'+link(d.filing,'SEC 收件')+' '+time(d.accepted,true)+(d.periodEnd&&d.period?.startsWith('FY')?' · 财季截至 '+esc(d.periodEnd):'')+'</div>'+
-      (v.revenue!=null||v.eps!=null?numbers:'<small>财报数据请查阅公司原文</small>')+
+      (d.accepted?'<div class="mk-released">'+link(d.filing,'SEC 收件')+' '+time(d.accepted,true)+(d.periodEnd&&d.period?.startsWith('FY')?' · 财季截至 '+esc(d.periodEnd):'')+'</div>':'')+
+      (v.revenueWon!=null||v.revenue!=null||v.eps!=null?numbers:'<small>财报数据请查阅公司原文</small>')+
       '<div class="mk-note">公司指引　'+esc(v.guidance||'暂无可核实内容')+' '+link(d.guidanceSource,d.guidanceForm)+(d.guidanceError?' <span class="mk-warn">'+(v.guidance?'旧数据 · ':'')+'指引更新失败</span>':'')+'</div>'+
       next(d)+meta(d,link(d.filing,'8-K'))+'</article>';
   }
@@ -136,7 +138,7 @@
       '<div class="mk-status" role="status">'+(count?count+' 项未能获取新数据，已在相应项目标注。':'')+'</div>'+
       (folded?'':(showRates?bonds():'')+(selected.length?'<div class="mk-grid">'+selected.map(economic).join('')+'</div>':'')+
       (plot&&showRates&&data.fed?.dots?dots(data.fed):'')+
-      (showStocks?'<div class="mk-section"><h3>持仓公司财报</h3><small>美元 · 仅个股</small></div>'+
+      (showStocks?'<div class="mk-section"><h3>持仓公司财报</h3><small>原币 · 仅个股</small></div>'+
         (symbols.length?'<div class="mk-grid mk-stocks">'+symbols.map(company).join('')+'</div>':'<div class="mk-info">暂无可匹配的个股持仓。</div>'):'')+
         '<div class="mk-info">'+(zone?'美东时间 ET，自动切换夏令时':'北京时间 UTC+8')+' · 更新为最近成功获取时间 · 日期栏保留原始统计期'+(demo?'':' · 本页可见时每 15 分钟检查')+'</div>');
     if(focus?.dataset.action)root.querySelector('[data-action="'+focus.dataset.action+'"]')?.focus({preventScroll:true});
@@ -158,7 +160,7 @@
       if(!res.ok)throw Error();
       const v=await res.json();
       if((v.symbol||v.key)!==k||!v.values||!Number.isFinite(Date.parse(v.updated)))throw Error();
-      if(prior && (prior.updated>v.updated||Date.parse(prior.released||prior.observed||prior.accepted)>Date.parse(v.released||v.observed||v.accepted)))throw Error();
+      if(prior && (prior.updated>v.updated||Date.parse(prior.released||prior.observed||prior.accepted||prior.releasedDay)>Date.parse(v.released||v.observed||v.accepted||v.releasedDay)))throw Error();
       data[k]=v;
       if(!v.stale)try{localStorage.setItem(prefix+k,JSON.stringify(v));}catch { /* memory only */ }
     }catch{

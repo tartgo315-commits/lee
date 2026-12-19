@@ -16,14 +16,78 @@ function pressLink(html){
   throw Error('Missing earnings exhibit');
 }
 
-export function parseResults(html){
+// Filings use different fiscal calendars, units, and column order. Only read
+// explicitly labelled rows, preserving the issuer's reporting currency.
+function issuerValues(cik,s,v){
+  const money=m=>m[1].includes('(')?-Number(m[1].replace(/[(),]/g,'')):Number(m[1].replace(/,/g,''));
+  let m;
+  if(cik===1318605){
+    // Tesla: five quarterly observations, newest last, then changes.
+    const table=s.match(/F I N A N C I A L S U M M A R Y \(Unaudited\) \(\$ in millions,[^)]*\)(?: Q[1-4]-20\d\d){5} YoY(.{0,2800})/i)?.[1]||'';
+    m=table.match(/Total revenues(?: [\d,]+){4} ([\d,]+)\b/i);
+    if(m)v.revenue=money(m)/100;
+    m=table.match(/EPS attributable to common stockholders, diluted \(GAAP\)(?: \(?[\d.]+\)?){4} (\(?[\d.]+\)?)/i);
+    if(m)v.eps=money(m);
+    if(/O U T L O O K Volume.{0,1600}optimizing our existing production capacity before building new factories/i.test(s))v.guidance='扩建工厂及产线前，优先提高现有产能利用率';
+  }
+  if(cik===1341439){
+    m=s.match(/Total quarterly revenues (?:increased|decreased) [\d.]+% to \$([\d.]+) billion/i);
+    if(m)v.revenue=money(m)*10;
+    m=s.match(/EARNINGS PER SHARE ATTRIBUTABLE TO COMMON SHAREHOLDERS: Basic .{0,60}?Diluted \$ (\(?\d+\.\d+\)?)/i);
+    if(m)v.eps=money(m);
+    m=s.match(/Guidance for Q([1-4]) FY (20\d\d).{0,160}?Total revenues are expected to grow .{0,100}?between ([\d.]+)% and ([\d.]+)% in USD/i);
+    if(m)v.guidance='FY'+m[2]+' Q'+m[1]+' 美元营收预计增长 '+m[3]+'%–'+m[4]+'%';
+  }
+  if(cik===1876042){
+    m=s.match(/Total revenue and reserve income in Q[1-4].\d\d of \$([\d,.]+) million/i);
+    if(m){v.revenue=money(m)/100;v.revenueLabel='收入及储备收益 · 亿美元';}
+    m=s.match(/Earnings \(loss\) per share attributable to common stockholders: Basic .{0,80}?Diluted \$ (\(?\d+\.\d+\)?)/i);
+    if(m)v.eps=money(m);
+    m=s.match(/Other Revenue FY (20\d\d) \$([\d.]+)[-–]\$([\d.]+)M\b/i);
+    if(m)v.guidance='FY'+m[1]+' 其他收入 '+(+m[2]/100)+'–'+(+m[3]/100)+' 亿美元';
+  }
+  if(cik===1822966){
+    m=s.match(/Three Months Ended .{0,150}?\(in thousands, except share and per share amounts\) (?:20\d\d ){4}Revenue(?: \([^)]*\))? \$ ([\d,]+)/i);
+    if(m){v.revenue=money(m)/100000;v.revenueThousands=money(m);}
+    m=s.match(/Loss per Share of Class A Common Stock: Basic and Diluted \$ (\(?\d+\.\d+\)?)/i);
+    if(m)v.eps=money(m);
+  }
+  if(cik===1181412){
+    m=s.match(/Net income \(loss\) per share of common stock attributable to common shareholders Basic .{0,260}?Diluted [.\s]+\$ (\(?\d+\.\d+\)?)/i);
+    if(m)v.eps=money(m);
+  }
+}
+
+async function koreanRelease(symbol,get,now){
+  const calendar='https://news.skhynix.com/en/tag/financial-results/';
+  const list=await get(calendar);
+  const [,source,q,y]=requireValue(list.match(/href="(https:\/\/news\.skhynix\.com\/en\/q([1-4])-(20\d\d)-business-results\/)"/i));
+  const s=plain(await get(source));
+  const label=requireValue(s.match(/SK hynix Announces ([1-4])Q(\d\d) Financial Results/i));
+  requireValue(label[1]===q&&label[2]===y.slice(-2));
+  const [,date,revenue,op]=requireValue(s.match(/Seoul, ([a-z]+ \d{1,2}, 20\d\d).{0,200}?recorded ([\d.]+) trillion won in revenues?, ([\d.]+) trillion won in operating profit/i));
+  const releasedDay=dateOnly(date);
+  const values={revenueWon:+revenue,operatingWon:+op};
+  const outlook=s.match(/expects the structure in which demand exceeds supply to persist through (20\d\d)/i);
+  if(outlook)values.guidance='预计存储器供不应求将持续至 '+outlook[1]+' 年';
+  return {source,calendar,period:y+' Q'+q,company:'SK hynix',symbol,releasedDay,location:'韩国',values,
+    overdue:now-Date.parse(releasedDay)>130*86400000,next:null};
+}
+
+export function parseResults(html,form="",cik=0){
   const s=plain(html),intro=s.slice(0,1800);
   const head=intro.match(/(First|Second|Third|Fourth)[- ]Quarter (?:Fiscal (?:Year )?)?(20\d\d)/i);
   const end=intro.match(/quarter (?:of [^,]{1,45}, )?(?:ended|ending) ([a-z]+\.? \d{1,2}, 20\d\d)/i);
   const stamp=intro.match(/([a-z]{3,9}\.? \d{1,2}, 20\d\d)\s*(?:[—–―-]\s*)?.{1,130}?\btoday (?:announced|reported)/i);
   const releasedDay=stamp?dateOnly(stamp[1]):null;
-  const periodEnd=end?dateOnly(end[1]):null;
-  const period=head?'FY'+head[2]+' Q'+qNumber(head[1]):periodEnd?'截至 '+periodEnd:null;
+  const note=plain(form).match(/Item\s*2\.02.{0,110}?On ([a-z]+ \d{1,2}, 20\d\d), (.{0,380})/i);
+  const periodInForm=note?.[2].match(/quarter (?:which )?ended ([a-z]+ \d{1,2}, 20\d\d)/i);
+  const periodEnd=end?dateOnly(end[1]):periodInForm?dateOnly(periodInForm[1]):null;
+  const published=note&&/(?:issued (?:a press|an earnings) release|released its financial results|announced its financial results)/i.test(note[2])?dateOnly(note[1]):null;
+  const fy=intro.match(/\bQ([1-4]) FY(\d\d(?:\d\d)?) results/i);
+  const update=intro.match(/\bQ([1-4]) (20\d\d) Update\b/i);
+  const period=head?'FY'+head[2]+' Q'+qNumber(head[1]):fy?'FY'+(fy[2].length===2?'20':'')+fy[2]+' Q'+fy[1]:
+    update?'FY'+update[2]+' Q'+update[1]:periodEnd?'截至 '+periodEnd:null;
   requireValue(period);
   const revenue=intro.match(/(?:Consolidated Alphabet revenues (?:increased|decreased) [\d.]+% to|(?:^|[• ])Revenue of) \$([\d,.]+) (billion|million)/i);
   const eps=intro.match(/GAAP and non-GAAP earnings per diluted share were \$([\d.]+\d)/i)
@@ -33,7 +97,8 @@ export function parseResults(html){
   if(revenue)values.revenue=Number(revenue[1].replace(/,/g,''))*(revenue[2].toLowerCase()==='million'?0.01:10);
   if(eps)values.eps=Number(eps[1]);
   if(guide)values.guidance='FY'+guide[2]+' Q'+qNumber(guide[1])+' 营收 '+Number((+guide[3]*10).toFixed(2))+' 亿美元'+(guide[4]?' ±'+guide[4]+'%':'');
-  return {period,periodEnd,releasedDay,values};
+  issuerValues(cik,s,values);
+  return {period,periodEnd,releasedDay:releasedDay||published,values};
 }
 
 // Use only a company's explicit publication time. A call time and a filing timestamp
@@ -94,14 +159,16 @@ export async function earnings(symbol,get,now){
   const company=requireValue(Object.values(JSON.parse(await get(tickers))).find(c=>c.ticker===symbol.replace('.','-')));
   const cik=+company.cik_str;
   requireValue(Number.isSafeInteger(cik)&&cik>0);
+  if(cik===2120882)return koreanRelease(symbol,get,now);
   const filings='https://data.sec.gov/submissions/CIK'+String(cik).padStart(10,'0')+'.json';
   const r=JSON.parse(await get(filings)).filings.recent;
   const eligible=i=>Date.parse(r.acceptanceDateTime[i])<=now;
   const index=r.form.findIndex((form,i)=>form==='8-K'&&/(?:^|,)\s*2\.02(?:,|$)/.test(r.items[i])&&eligible(i));
   requireValue(index>=0);
   const filingUrl=filing(r,index,cik);
-  const source=new URL(pressLink(await get(filingUrl)),filingUrl).href;
-  const data={...parseResults(await get(source)),symbol,company:company.title,filing:filingUrl,source,
+  const form=await get(filingUrl);
+  const source=new URL(pressLink(form),filingUrl).href;
+  const data={...parseResults(await get(source),form,cik),symbol,company:company.title,filing:filingUrl,source,
     accepted:r.acceptanceDateTime[index],next:null};
   requireValue(!data.releasedDay||data.releasedDay<=new Date(now).toISOString().slice(0,10));
   if(data.periodEnd){

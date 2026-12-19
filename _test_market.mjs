@@ -114,6 +114,34 @@ test('Inputs are allowlisted and unsupported input cannot trigger an arbitrary r
   for(const q of ['feed=__proto__','feed=cpi&symbol=ABC','feed=earnings&symbol=https://example.org','feed=earnings&symbol=','feed=bond'])assert.equal((await marketRequest(request('bad',q),{get:broken})).status,400);
   assert.equal((await marketRequest(new Request('https://local.test/api/market?feed=cpi',{method:'POST'}))).status,405);
 });
+test('An issuer release can use the 8-K announcement date, never its acceptance time',()=>{
+  const data=parseResults('Q2 FY24 results. Total quarterly revenues increased 9% to $9.4 billion. Guidance for Q3 FY 2024 Total revenues are expected to grow between 3% and 5% in constant currency and between 2% and 4% in USD.',
+    'Item 2.02 Results of Operations and Financial Condition On June 11, 2024, Sample Corp. issued a press release announcing financial results for its fiscal second quarter ended May 31, 2024.',1341439);
+  assert.equal(data.releasedDay,'2024-06-11');
+  assert.equal(data.periodEnd,'2024-05-31');assert.equal(data.period,'FY2024 Q2');
+  assert.equal(data.values.revenue,94);assert.match(data.values.guidance,/2%–4%/);
+});
+test('Foreign issuer source retains won and Korean publication date independently of SEC',async()=>{
+  const getter=async url=>url.includes('company_tickers')?'{"0":{"ticker":"SKHY","cik_str":2120882,"title":"SK hynix"}}':
+    url.includes('financial-results/')?'<a href="https://news.skhynix.com/en/q2-2024-business-results/">Release</a>':
+    'SK hynix Announces 2Q24 Financial Results Seoul, July 17, 2024 – SK hynix recorded 10.5678 trillion won in revenues, 2.1234 trillion won in operating profit';
+  const out=await earnings('SKHY',getter,Date.parse('2024-07-22T12:00Z'));
+  assert.equal(out.releasedDay,'2024-07-17');assert.equal(out.accepted,undefined);
+  assert.equal(out.values.revenueWon,10.5678);assert.equal(out.values.revenue,undefined);
+});
+test('Workers upstream request uses manual redirects and rejects cross-site redirects',async()=>{
+  const saved=globalThis.fetch;
+  const checks=[];
+  try{
+    globalThis.fetch=async (url,options)=>{
+      checks.push(options.redirect);
+      return new Response('',{status:302,headers:{location:'https://example.invalid/'}});
+    };
+    const res=await marketRequest(request('redirect'),{now:after});
+    assert.deepEqual(checks,['manual','manual']);assert.equal(res.status,503);
+    assert.equal((await res.json()).reason,'source-302');
+  }finally{globalThis.fetch=saved;}
+});
 test('Site mirrors have the same board, route and markup',()=>{
   for(const f of ['index.html','market-board.css','market-board.js','functions/api/market.js','functions/_market-data.js','functions/_market-earnings.js','api/market.js']){
     assert.equal(fs.readFileSync(new URL(f,import.meta.url),'utf8'),fs.readFileSync(new URL('./public/'+f,import.meta.url),'utf8'));

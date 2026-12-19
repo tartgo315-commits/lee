@@ -5,7 +5,7 @@ const feeds=new Set(['cpi','jobs','gdp','pce','retail','fed','bonds','earnings']
 const TTL=15*60000, KEEP=30*86400;
 const local=new Map(), pending=new Map();
 const upstreamHosts=new Set(['www.bls.gov','www.bea.gov','apps.bea.gov','www.census.gov','home.treasury.gov',
-  'www.federalreserve.gov','www.sec.gov','data.sec.gov','abc.xyz','nvidianews.nvidia.com']);
+  'www.federalreserve.gov','www.sec.gov','data.sec.gov','abc.xyz','nvidianews.nvidia.com','news.skhynix.com']);
 let tickerMap;
 async function retrieve(url){
   const u=new URL(url);
@@ -23,7 +23,7 @@ async function retrieve(url){
     return text;
   }finally{clearTimeout(timer);}
 }
-function lastTime(data){return Date.parse(data.observed||data.released||data.accepted);}
+function lastTime(data){return Date.parse(data.observed||data.released||data.accepted||data.releasedDay);}
 export function isDue(data,now){
   return (data.next?.at && Date.parse(data.next.at)<=now) ||
     (data.next?.day && !data.next.at && data.next.day<=new Date(now).toISOString().slice(0,10));
@@ -55,7 +55,7 @@ export async function marketRequest(request,{get=retrieve,now=Date.now(),cache=g
   if(request.method!=='GET')return send({error:'GET only'},405);
   const url=new URL(request.url),key=url.searchParams.get('feed'),symbol=url.searchParams.get('symbol')||'';
   if(!feeds.has(key)||(key==='earnings'?!/^[A-Z][A-Z0-9.-]{0,9}$/.test(symbol)||symbol.endsWith('.AX'):!!symbol))return send({error:'invalid feed'},400);
-  const id=url.origin+'/__market_cache/v1/'+key+'/'+symbol;
+  const id=url.origin+'/__market_cache/v2/'+key+'/'+symbol;
   const old=await remembered(id,cache);
   const age=old?now-Date.parse(old.updated):Infinity;
   const force=url.searchParams.get('refresh')==='1';
