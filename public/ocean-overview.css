@@ -1,0 +1,199 @@
+/* Deep blue overview. Keep the ledger, analysis and editor layouts intact. */
+body.light{
+ --bg-page:#f2f5fa;--bg-muted:#f1f5fb;--bg-hover:#eaf1fc;
+ --text-1:#14243f;--text-2:#364963;--text-3:#596c87;--text-4:#60728d;
+ --border:#dce5f1;--card-border:#dce5f1;--border-light:#e6edf6;
+ --accent:#305ee4;--control-primary:#315ee0;--control-link:#2454d2;
+ --control-border:#c8d5e7;--control-bg:#fafcff;--control-selected:#eaf0ff;
+ --control-selected-border:#aac1ff;--up:#00785e;--dn:#c53c40;
+}
+body:not(.light){
+ --bg-page:#0b1220;--bg-card:#131e30;--bg-muted:#19273b;--bg-hover:#20314b;
+ --border:#26374f;--card-border:#2a3a51;--card-surface:#131e30;--border-light:#233248;
+ --text-1:#f1f6ff;--text-2:#c4d2e6;--text-3:#a8bad4;--text-4:#9caec8;
+ --control-bg:#18263b;--control-border:#405573;--control-hover:#213659;--control-link:#a6c3ff;
+ --bg:var(--bg-page);--bg2:var(--bg-card);--bg3:var(--bg-muted);--bg4:var(--bg-hover);--surface:var(--bg-card);
+}
+body .topbar,body .navigation-row,body:not(.light) :is(.topbar,.navigation-row){background:var(--bg-card)!important}
+body .topbar-brand{align-items:center;gap:8px}
+@media(min-width:355px) and (max-width:1000px){
+ body .topbar .topbar-brand{display:flex;order:0}
+}
+@media(min-width:355px) and (max-width:465px){
+ body .topbar-brand .topbar-brand-name{display:none}
+}
+body .topbar-brand .ocean-logo{display:inline-grid;place-items:center;vertical-align:middle;width:28px;height:28px;color:white;font-size:19px;background:#3463e6;border-radius:9px}
+body .navigation-row{border-bottom:1px solid var(--border)}
+@media(min-width:1001px){
+ #main-sidebar .sidebar-nav .nav-btn{position:relative;background:transparent!important;border-color:transparent!important;color:var(--text-3)!important}
+ #main-sidebar .sidebar-nav .nav-btn:hover{background:var(--bg-muted)!important}
+ #main-sidebar .sidebar-nav .nav-btn.active{color:var(--control-link)!important}
+ #main-sidebar .sidebar-nav .nav-btn.active:after{content:"";position:absolute;left:10px;right:10px;bottom:-5px;background:currentColor;height:3px;border-radius:4px}
+}
+#page-overview #ov-dash{--panel-gap:12px}
+#page-overview .terminal-dashboard{gap:12px}
+#ov-dash .ocean-lead,#ov-dash .ocean-allocation{grid-column:1/-1;min-width:0;order:-5}
+#ov-dash .ocean-lead{display:grid;grid-template-columns:minmax(0,1.8fr) minmax(295px,1fr);gap:var(--panel-gap)}
+#ov-dash .ocean-lead .term-nav-hero{
+ --text-1:#f9fcff;--text-2:#dfecff;--text-3:#c3d5f1;--text-4:#b5cced;
+ --up-soft:#79f2cb;--dn-soft:#ffb3a6;--up:var(--up-soft);--dn:var(--dn-soft);
+ --border:#ffffff2c;--card-border:var(--border);
+ display:flex;flex-direction:column;gap:0;min-width:0;height:auto;min-height:0;overflow:visible;padding:16px 22px 12px;
+ background:radial-gradient(ellipse at 92% -4%,#254a8c,transparent 65%),linear-gradient(124deg,#101d35,#102747)!important;
+ color:var(--text-1);border:none!important;border-radius:17px;container-type:inline-size;box-shadow:none;
+}
+#ov-dash .ocean-lead button,#ov-dash .ocean-allocation button{
+ min-height:0;padding:0;display:inline-flex;align-items:center;justify-content:center;gap:4px;font:inherit;
+ color:inherit!important;background:transparent!important;border:none!important;box-shadow:none!important;
+ border-radius:7px;cursor:pointer;text-align:left;white-space:normal;letter-spacing:normal
+}
+#ov-dash .ocean-lead .term-nav-hero button:hover{background:#ffffff14!important}
+#ov-dash .ocean-lead .term-nav-hero :focus-visible{outline:2px solid #8de3f1;outline-offset:2px}
+#ov-dash :is(.ocean-controls,.ocean-balance,.ocean-return,.ocean-section,#ocean-result){
+ display:flex;justify-content:space-between;align-items:center;gap:5px 12px;flex-wrap:wrap;
+}
+#ov-dash .ocean-lead .valuation-title-line{margin:0;display:flex;align-items:center;justify-content:flex-start;flex:1;gap:5px;min-width:0;width:auto}
+#ov-dash .ocean-lead .ov-hero-label{font-size:13px;font-weight:550;margin:0;white-space:normal}
+#ov-dash .ocean-lead #valuation-explanation{margin:0}
+#ov-dash .ocean-lead #valuation-explanation button{font-size:11px;color:#d1e3ff!important;min-height:28px;padding:0 4px}
+#ov-dash #ocean-eye{width:28px;height:28px;font-size:18px}
+#ov-dash .ocean-lead .range-tabs{display:flex;gap:2px;padding:3px;border-radius:10px;background:#08193288;flex:none}
+#ov-dash .ocean-lead .range-tabs .rt{padding:4px 12px;min-height:27px;font-size:12px;font-weight:500;color:#d5e5ff!important}
+#ov-dash .ocean-lead .range-tabs .rt.active{background:#4169ad!important;color:white!important;font-weight:650}
+#ov-dash .ocean-lead #ov-cny{
+ font:600 clamp(30px,6.3cqi,46px)/1.15 var(--font);color:white;letter-spacing:-.04em;margin:0;
+ max-width:100%;font-variant-numeric:tabular-nums;overflow-wrap:anywhere
+}
+#ov-dash #ov-cny small{color:#c2d6fc;font-size:.64em}
+#ov-dash .ocean-balance{margin:7px 0 4px}
+#ov-dash .ocean-lead .ov-hero-fx{display:flex;gap:4px 16px;padding:0;border:0;margin:0;align-items:center;flex-wrap:wrap}
+#ov-dash .ocean-lead .ov-hero-fx-item{display:flex;flex:0 1 auto;gap:3px;max-width:100%;overflow-wrap:anywhere;flex-direction:column}
+#ov-dash .ocean-lead .ov-hero-fx-item .val{font-size:14px;color:#e4efff}
+#ov-dash .ocean-lead .ov-hero-fx-item .sub{display:none}
+#ov-dash .ocean-return{font-size:13px;color:#e5eeff;gap:3px 10px}
+#ov-dash #ocean-result{justify-content:flex-start;font-size:13px;gap:4px 9px;overflow-wrap:anywhere;min-height:24px}
+#ov-dash #ocean-result strong{font-size:15px;font-weight:600}
+#ov-dash #ocean-result b{display:inline-block;background:#ffffff13;border-radius:6px;font-size:12px;padding:3px 7px;margin-left:9px}
+#ov-dash #ocean-result small,#ov-dash .ocean-return #quote-recomputed-at{color:#bed1ee;font-size:11px;position:static;line-height:1.4}
+#ov-dash .ocean-plus{color:var(--up-soft)}
+#ov-dash .ocean-minus{color:var(--dn-soft)}
+#ov-dash .ocean-lead .term-nav-chart{
+ background:none!important;display:flex;position:relative;min-width:0;border:none!important;padding:0!important;
+ min-height:0!important;height:auto!important;flex:1 0 auto;box-shadow:none;margin:7px 0 3px
+}
+#ov-dash .ocean-lead .term-nav-chart .nav-chart-wrap{
+ position:relative;min-height:115px!important;height:clamp(118px,10vw,152px)!important;flex:1 0 auto;min-width:0;width:100%;
+}
+#ov-dash #ov-trend-empty{color:#c0d4f2;font-size:13px;margin:0}
+#ov-dash #chart-ov[hidden],#ov-dash #ov-trend-empty[hidden]{display:none!important}
+#ocean-contributions{display:flex;gap:10px;border-top:1px solid #ffffff29;padding-top:11px;justify-content:space-between}
+#ov-dash #ocean-contributions button{flex:1;min-width:0;display:grid;justify-content:start;grid-template-rows:auto 1fr;gap:4px;overflow-wrap:anywhere}
+#ocean-contributions span{font-size:12px;color:#d8e8ff}
+#ocean-contributions strong{font-size:clamp(13px,2.4cqi,16px);font-weight:600;font-variant-numeric:tabular-nums}
+#ocean-history{margin-top:7px;font-size:12px}
+#ov-dash #ocean-history .ocean-history-toggle{display:flex;align-items:center;margin:auto;justify-content:center;cursor:pointer;gap:5px;color:#bdd3f8!important;font-size:11px;min-height:21px;padding:0 8px}
+#ov-dash #ocean-history .ocean-history-toggle{flex-wrap:wrap;max-width:100%;line-height:1.5}
+#ocean-limits{font-variant-numeric:tabular-nums;color:#e4efff;font-weight:500;margin-right:10px;overflow-wrap:anywhere}
+#ocean-auth:not([hidden]){padding-top:8px;font-size:12px;color:var(--warn)}
+#ocean-auth a{color:var(--control-link);text-decoration:underline}
+@container(max-width:500px){
+ #ocean-limits{width:100%;margin:0;text-align:center}
+}
+#ocean-history button[aria-expanded=true] i{transform:rotate(180deg)}
+#ocean-history .ocean-more{display:grid;justify-items:start;gap:8px;padding-top:10px}
+#ocean-history .ov-hero-delta{align-items:flex-start;line-height:1.5;width:100%}
+#ocean-history .ov-hero-delta :is(#ov-range-gain,#ov-nav-baseline,#ov-nav-lbl){font-size:12px;display:block;overflow-wrap:anywhere;white-space:normal}
+#ocean-history [hidden]{display:none!important}
+#ocean-method{color:var(--text-3);margin:0;line-height:1.6}
+#ocean-history #ov-extremes{width:100%}
+#ov-dash #ocean-market,#ov-dash .ocean-allocation{background:var(--bg-card);color:var(--text-1);border-radius:16px;border:1px solid var(--card-border);padding:16px 20px;min-width:0}
+#ov-dash #ocean-market{display:flex;flex-direction:column;align-self:start;width:100%;min-height:100%}
+#ov-dash .ocean-lead:has(.ocean-history-toggle[aria-expanded=true]) #ocean-market{min-height:355px}
+#ov-dash .ocean-section h2{font:650 16px/1.35 var(--font);letter-spacing:-.25px;margin:0;color:var(--text-1)}
+#ov-dash .ocean-section button{color:var(--control-link)!important;font-size:13px;min-height:26px;gap:4px}
+#ov-dash .ocean-section button:hover{text-decoration:underline}
+#ov-dash #ocean-next{width:100%;background:var(--bg-muted)!important;color:var(--text-1)!important;border-radius:12px;min-height:89px;padding:13px;margin:14px 0 13px;gap:13px;justify-content:flex-start;font-size:13px}
+#ov-dash #ocean-next:hover,#ov-dash #ocean-readings button:hover{background:var(--bg-hover)!important}
+#ocean-next>span{display:grid;gap:4px}
+#ocean-next .ocean-day{flex:none;gap:0;width:54px;border-radius:11px;overflow:hidden;background:var(--bg-card);text-align:center;box-shadow:0 2px 6px #17396610}
+#ocean-next small{font-size:12px;color:var(--text-3);line-height:1.45}
+#ocean-next strong{font-size:16px;line-height:1.35;color:var(--text-1)}
+#ocean-next .ocean-day small{display:block;background:#4167e8;color:white;font-weight:550;padding:3px}
+#ocean-next .ocean-day b{display:block;font-size:22px;line-height:1.6;font-weight:600}
+#ocean-readings{display:grid;flex:1;grid-template-rows:26px repeat(3,1fr);font-size:13px;gap:0}
+#ov-dash #ocean-readings button,#ocean-readings>div{width:100%;display:flex;justify-content:space-between;gap:5px 10px;align-items:center;border-radius:0}
+#ocean-readings>div,#ocean-readings button>span:last-child{font-size:12px;color:var(--text-3)}
+#ov-dash #ocean-readings button{min-height:37px;font-size:14px}
+#ov-dash #ocean-readings button+button{border-top:1px solid var(--border-light)!important}
+#ocean-readings b{margin-left:auto;font-size:15px;font-weight:600;white-space:nowrap}
+#ocean-readings button>span:last-child{min-width:54px;text-align:right}
+#ocean-readings small{font-size:11px;color:var(--warn);margin-left:5px;display:inline-block}
+#ov-dash .ocean-allocation{order:-4;padding-block:12px}
+#ocean-allocation{font-size:13px;line-height:1.5;color:var(--text-3)}
+.ocean-track{display:flex;gap:3px;height:11px;border-radius:5px;overflow:hidden;margin:10px 0}
+.ocean-track i{border-radius:2px}
+.ocean-legend,.ocean-legend span{display:flex;align-items:center;gap:6px 14px;flex-wrap:wrap;justify-content:space-between}
+.ocean-legend span{gap:6px}
+.ocean-legend i{width:8px;height:8px;border-radius:3px}
+.ocean-legend b{font-weight:600;color:var(--text-1)}
+#page-overview.ocean-private :is(#valuation-explanation,.ocean-balance,.ocean-return,.term-nav-chart,#ocean-contributions,#ocean-history,#wi-home,.term-nav-goal,.term-alloc-card,#wi-strip,.term-zone-portfolio,#ocean-allocation){
+ filter:blur(9px);pointer-events:none;user-select:none
+}
+@container (max-width:560px){
+ #ov-dash .ocean-lead .ov-hero-fx-item{flex-direction:row;align-items:baseline;gap:5px}
+ #ov-dash .ocean-lead .ov-hero-fx-item .val{font-size:12px}
+ #ov-dash .ocean-balance{display:grid;gap:4px}
+ #ov-dash .ocean-lead .range-tabs .rt{padding:4px 8px}
+ #ov-dash .ocean-lead #valuation-explanation{order:2}
+ #ov-dash .ocean-lead .ov-hero-label{font-size:12px}
+}
+@media(max-width:1000px){
+ #page-overview #ov-dash{--panel-gap:9px}
+ #ov-dash .ocean-lead .term-nav-hero,#ov-dash #ocean-market,#ov-dash .ocean-allocation{padding:13px 14px}
+ #ocean-next strong{font-size:14px}
+ #ov-dash #ocean-next{padding:10px;gap:9px;margin:10px 0}
+ #ov-dash #ocean-readings button,#ocean-readings b{font-size:13px}
+ #ov-dash .ocean-lead .range-tabs .rt{min-width:40px;min-height:34px}
+}
+@media(max-width:740px){
+ #ov-dash .ocean-lead{grid-template-columns:minmax(0,1fr)}
+ #ov-dash .ocean-lead:has(.ocean-history-toggle[aria-expanded=true]) #ocean-market,#ov-dash #ocean-market{min-height:0}
+ #ov-dash .ocean-lead .term-nav-chart .nav-chart-wrap{height:116px!important}
+ #ov-dash .ocean-section button{min-height:32px}
+ #ov-dash #ocean-next{min-height:76px}
+ #ov-dash #ocean-readings button{min-height:39px}
+ .ocean-legend{display:grid;grid-template-columns:1fr 1fr;font-size:12px}
+ .ocean-legend b{margin-left:auto}
+ #ocean-contributions{gap:5px}
+ #ocean-contributions span{font-size:11px}
+ #ocean-contributions strong{font-size:clamp(12px,3.25vw,15px)}
+ #ov-dash .ocean-controls{gap:5px}
+ #ov-dash .ocean-controls .valuation-title-line{flex:1 1 auto;gap:1px}
+ #ov-dash .ocean-controls .valuation-title-line .ov-hero-label{flex:none}
+ #ov-dash .ocean-controls .valuation-title-line #valuation-explanation button{padding:0 1px}
+ #ov-dash #ocean-eye{width:24px}
+ #ov-dash .ocean-controls .range-tabs .rt{min-width:37px}
+ #ov-dash .ocean-controls .range-tabs{gap:1px}
+ #ov-dash .ocean-controls .valuation-title-line{justify-content:flex-start}
+ #ov-dash .ocean-lead .range-tabs{margin-left:auto}
+ body.light .topbar :is(.mobile-menu-btn,#topbar-cmdk,#mobile-more-btn),body.light #mobile-quick-actions .btn,body.light #cloud-sync-banner .btn{background:#f9fbff!important;color:#2751a0!important;border:1px solid #d2dff3!important}
+ #page-overview #mobile-quick-actions{gap:6px}
+ @container(max-width:324px){#ov-dash .ocean-controls .valuation-title-line{flex:1 1 100%}#ov-dash .ocean-controls .range-tabs{width:100%}#ov-dash .ocean-controls .range-tabs .rt{flex:1}}
+
+ #ov-dash .ocean-lead .range-tabs .rt{font-size:12px;padding:4px 6px}
+ #ov-dash .ocean-lead .ov-hero-fx{gap:4px 13px}
+ #ov-dash .ocean-lead #ov-cny{font-size:clamp(27px,8.4vw,36px)}
+ #ov-dash .ocean-lead #ocean-result{font-size:12px;gap:4px 7px}
+ #ov-dash .ocean-lead #ocean-result strong{font-size:14px}
+ #ov-dash .ocean-return #quote-recomputed-at{width:auto}
+ #ov-dash .ocean-controls .range-tabs .rt{min-height:36px}
+ #ov-dash #ocean-contributions button{min-height:42px}
+ #ov-dash #ocean-history .ocean-history-toggle{min-height:29px}
+}
+@media(max-width:370px){
+ #ov-dash .ocean-lead .term-nav-hero,#ov-dash #ocean-market,#ov-dash .ocean-allocation{padding:10px 11px}
+ #ov-dash .ocean-controls .range-tabs{width:100%}
+ #ov-dash .ocean-controls .range-tabs .rt{flex:1}
+ #ocean-contributions span{font-size:11px;letter-spacing:-.3px}
+ #ocean-contributions strong{font-size:11px}
+}

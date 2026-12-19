@@ -45,6 +45,7 @@ function ok(c, m) {
 const browser = await puppeteer.launch({ headless: true, args: ['--no-sandbox'] });
 try {
   const page = await browser.newPage();
+  await page.setViewport({width:1440,height:900});
   await page.goto(URL, { waitUntil: 'domcontentloaded', timeout: 30000 });
 
   // seed localStorage
@@ -52,7 +53,6 @@ try {
     localStorage.setItem(key, JSON.stringify(data));
     localStorage.setItem('wo_hide_http_datatip', '1');
     localStorage.setItem('wo_proxy_skip', '1');
-    localStorage.setItem('wo_theme_v', '5dark');
     localStorage.removeItem('wo_light');
   }, SK, seed);
   await page.reload({ waitUntil: 'domcontentloaded' });
@@ -73,7 +73,7 @@ try {
     const navFs = navEl ? getComputedStyle(navEl).fontSize : '';
     const navFw = navEl ? getComputedStyle(navEl).fontWeight : '';
     const fxText = document.getElementById('fx-strip')?.textContent || '';
-    const crclRow = [...document.querySelectorAll('.ov-prod-sub')].find((e) => e.textContent.includes('止损'));
+    const crclRow = document.querySelector('#ov-regions td[title^="CRCL"]')?.closest('tr')?.querySelector('.ov-holding-estimate');
     return {
       bodyBg,
       navText: navEl?.textContent || '',
@@ -81,15 +81,21 @@ try {
       navFw,
       fxHas724: fxText.includes('7.24') || fxText.includes('7.2'),
       fxHasAudUsd: /AUD\/USD|0\.65/.test(fxText),
-      crclStopSub: crclRow?.textContent || '',
-      hasCrclWarn: !!document.querySelector('.ov-prod-row.crcl-warn'),
+      crclStopSub: crclRow?.getBoundingClientRect().width ? crclRow.innerText : '',
+      visibleMarket: document.getElementById('ocean-market')?.getBoundingClientRect().width > 0,
+      periods: [...document.querySelectorAll('.ocean-controls .rt')].map(e=>e.textContent).join('/'),
       totalNav: typeof totalCNY === 'function' ? totalCNY() : 0,
     };
   });
 
-  ok(ui.bodyBg === 'rgb(11, 15, 23)' || ui.bodyBg.includes('11, 15, 23'), `暗黑背景 body = ${ui.bodyBg}`);
+  ok(ui.bodyBg === 'rgb(242, 245, 250)', `默认日间背景 ${ui.bodyBg}`);
+  await page.click('#theme-btn');
+  await page.waitForFunction(()=>getComputedStyle(document.body).backgroundColor==='rgb(11, 18, 32)',{timeout:3000});
+  ok(await page.evaluate(()=>localStorage.getItem('wo_light')==='0'),'深色主题切换并记住选择');
+  await page.click('#theme-btn');
+  ok(ui.visibleMarket && ui.periods==='今日/本月/全年/全部','总览显示宏观摘要和四个日历区间');
   ok(ui.navText.includes('¥') && !ui.navText.includes('—'), `NAV 有数值: ${ui.navText.trim()}`);
-  ok(parseFloat(ui.navFs) >= 48, `NAV 字号 ≥48px (${ui.navFs})`);
+  ok(ui.navFs==='46px', `桌面版总资产字号 (${ui.navFs})`);
   ok(parseInt(ui.navFw, 10) >= 600, `NAV 字重 ≥600 (${ui.navFw})`);
   ok(ui.fxHas724, '顶栏 FX 含 USD/CNY 7.24');
   ok(ui.crclStopSub.includes('止损'), `CRCL 行显示止损: ${ui.crclStopSub.slice(0, 40)}…`);
@@ -101,7 +107,10 @@ try {
   });
   ok(Array.isArray(payload) && payload.length >= 2, `脱敏 payload ${payload?.length} 条`);
   ok(payload?.every((p) => !('ticker' in p) && p.status), 'payload 无 ticker 且有 status');
-  ok(payload?.some((p) => p.market === 'US' && p.asset_type === 'Investment'), '含 US Investment');
+  ok(payload?.some((p) => p.market === 'us' && p.asset_type === 'stock_us' && p.currency === 'USD'), '持仓分类和原币正确');
+  ok(await page.evaluate(()=>prepareSanitizedPayload([{market:'US',asset_type:'Investment',currency:'USD',
+    ticker:'CRCL',holding_qty:10,current_price:84.1}],totalCNY()).some(p=>p.market==='US'&&p.asset_type==='Investment'&&!('ticker' in p))),
+    'v2 脱敏格式保留 US Investment');
 
   // v2 import
   const importResult = await page.evaluate(() => {

@@ -63,6 +63,7 @@ function jump(a){
 // currency comparison fits under the USD/AUD totals in the existing panel.
 const wideOverview=root.matchMedia?.('(min-width:741px)');
 function placeCurrency(){
+  if(document.getElementById('ocean-contributions'))return;
   const button=document.querySelector?.('#ov-dash .wi-currency');
   const hero=document.querySelector?.('#ov-dash .term-nav-hero');
   const foot=document.querySelector?.('#wi-home .wi-foot');
@@ -514,6 +515,10 @@ function rangeReturn(days,base,state){
   if(!base||base.date>=today())return null;
   return I.estimatePeriod(D,state,today(),base);
 }
-root.PortfolioAnalysis={render,dashboard,rangeReturn};
+function overviewComparisons(state,date){
+  const rows=currentIntelligenceRows(),local=dailyBase(rows,state,date);
+  return {...I.periods(D,rows,state,date,local.prev,local.year),local};
+}
+root.PortfolioAnalysis={render,dashboard,rangeReturn,overviewComparisons};
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&document.getElementById('page-overview')?.classList.contains('active'))dashboard();});
 })(globalThis);

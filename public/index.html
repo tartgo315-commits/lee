@@ -1064,6 +1064,8 @@ body.light .topbar,body:not(.light) .topbar{background:var(--bg-card)}
 <script src="portfolio-analysis.js"></script>
 <link rel="stylesheet" href="market-board.css">
 <script src="market-board.js" defer></script>
+<link rel="stylesheet" href="ocean-overview.css">
+<script src="ocean-overview.js"></script>
 </head>
 <body>
 <div id="pin-overlay" class="pin-overlay" style="display:none" aria-modal="true" role="dialog" aria-labelledby="pin-overlay-title">
@@ -1092,7 +1094,7 @@ body.light .topbar,body:not(.light) .topbar{background:var(--bg-card)}
   <div id="file-protocol-banner" class="alert alert-warn" role="alert" style="display:none;width:100%;flex-shrink:0;margin:0;border-radius:0;border-left:none;border-right:none;padding:14px var(--gutter-x,24px);font-size:14px;line-height:1.55;position:relative;z-index:30;box-sizing:border-box"></div>
   <div class="topbar">
     <button type="button" class="mobile-menu-btn" id="mobile-menu-btn" aria-label="打开导航菜单" aria-controls="main-sidebar" aria-expanded="false"><i class="ti ti-menu-2"></i></button>
-    <div class="topbar-brand"><span class="topbar-brand-name">LEE's Wealth</span></div>
+    <div class="topbar-brand"><i class="ti ti-stack-2 ocean-logo" aria-hidden="true"></i><span class="topbar-brand-name">LEE's Wealth</span></div>
     <div class="topbar-title" id="topbar-title">总览</div>
     <div class="fx-strip" id="fx-strip"></div>
     <button type="button" class="topbar-cmdk" id="topbar-cmdk" onclick="openCmdk()" title="搜索资产、账户、页面或操作 (Ctrl+K)" aria-label="打开命令面板">
@@ -1164,33 +1166,58 @@ body.light .topbar,body:not(.light) .topbar{background:var(--bg-card)}
     <div class="page active" id="page-overview">
       <div class="terminal-dashboard">
         <section class="term-zone term-zone-head" id="ov-dash">
+          <div class="ocean-lead">
           <div class="term-nav-hero">
-            <div class="valuation-title-line"><div class="ov-hero-label">人民币折算总资产</div><span id="quote-recomputed-at" class="quote-recomputed-at" hidden></span><div id="valuation-explanation" class="valuation-explanation"></div></div>
-            <div class="ov-hero-nav" id="ov-cny">¥ —</div>
-            <div class="ov-hero-delta">
-              <span id="ov-range-gain" hidden></span>
-              <span class="ov-nav-lbl" id="ov-nav-lbl">—</span>
-              <span class="ov-nav-baseline" id="ov-nav-baseline"></span>
+            <div class="ocean-controls">
+              <div class="valuation-title-line"><div class="ov-hero-label">人民币折算总资产</div>
+                <button id="ocean-eye" type="button" aria-label="隐藏总览金额" aria-pressed="false" onclick="OceanOverview.privacy(this)"><i class="ti ti-eye" aria-hidden="true"></i></button>
+                <div id="valuation-explanation" class="valuation-explanation"></div>
+              </div>
+              <div class="range-tabs" role="group" aria-label="总资产与收益区间">
+                <button class="rt" aria-pressed="false" onclick="setRange('today',this)">今日</button>
+                <button class="rt active" aria-pressed="true" onclick="setRange('month',this)">本月</button>
+                <button class="rt" aria-pressed="false" onclick="setRange('year',this)">全年</button>
+                <button class="rt" aria-pressed="false" onclick="setRange(9999,this)">全部</button>
+              </div>
             </div>
+            <div class="ocean-balance">
+            <div class="ov-hero-nav" id="ov-cny">¥ —</div>
             <div class="ov-hero-fx" aria-label="美元和澳元总净值">
               <div class="ov-hero-fx-item"><span class="lbl">USD</span><span class="val" id="ov-usd">$ —</span><span class="sub" id="ov-usd-sub">—</span></div>
               <div class="ov-hero-fx-item"><span class="lbl">AUD</span><span class="val" id="ov-aud">A$ —</span><span class="sub" id="ov-aud-sub">—</span></div>
 
             </div>
-          </div>
-          <section id="wi-home" aria-label="收益与风险"></section>
-          <div class="term-nav-chart">
-            <div id="ov-extremes" class="nav-extremes" role="group" aria-label="区间总资产高低点及最新变化" hidden></div>
-            <div class="nav-chart-wrap"><canvas id="chart-ov"></canvas><p id="ov-trend-empty" class="privacy-note" hidden>至少记录两条快照后显示趋势</p></div>
-            <div class="term-nav-chart-foot">
-              <span class="ov-assets-chart-lbl">总资产走势</span>
-              <div class="range-tabs">
-                <button class="rt active" onclick="setRange(30,this)">1M</button>
-                <button class="rt" onclick="setRange(90,this)">3M</button>
-                <button class="rt" onclick="setRange(9999,this)">ALL</button>
+            </div>
+            <div class="ocean-return" aria-live="polite"><button type="button" data-insight="gain" id="ocean-result"></button><span id="quote-recomputed-at" class="quote-recomputed-at" hidden></span></div>
+            <div class="term-nav-chart">
+              <div class="nav-chart-wrap"><canvas id="chart-ov" role="img" aria-label="人民币总资产走势"></canvas><p id="ov-trend-empty" class="privacy-note" hidden>区间内至少需要两次完整估值</p></div>
+            </div>
+            <div id="ocean-contributions"></div>
+            <div id="ocean-history">
+              <button class="ocean-history-toggle" type="button" aria-expanded="false" aria-controls="ocean-more" onclick="OceanOverview.more(this)"><span id="ocean-limits" hidden></span><span>走势详情 · 近 30 / 90 天</span> <i class="ti ti-chevron-down" aria-hidden="true"></i></button>
+              <div id="ocean-more" class="ocean-more" hidden>
+                <div class="range-tabs" role="group" aria-label="滚动区间">
+                  <button class="rt" aria-pressed="false" onclick="setRange(30,this)">近 30 天</button>
+                  <button class="rt" aria-pressed="false" onclick="setRange(90,this)">近 90 天</button>
+                </div>
+                <div class="ov-hero-delta"><span id="ov-range-gain" hidden></span><span class="ov-nav-lbl" id="ov-nav-lbl">—</span><span class="ov-nav-baseline" id="ov-nav-baseline"></span></div>
+                <div id="ov-extremes" class="nav-extremes" role="group" aria-label="区间总资产高低点及最新变化" hidden></div>
+                <p id="ocean-method"></p>
               </div>
             </div>
           </div>
+          <section id="ocean-market" aria-label="宏观与市场摘要">
+            <div class="ocean-section"><h2>宏观与市场</h2><button type="button" data-market-open>全部日程 <i class="ti ti-arrow-up-right" aria-hidden="true"></i></button></div>
+            <button id="ocean-next" type="button" data-market-open>正在核对官方日程…</button>
+            <div id="ocean-readings" aria-live="polite"></div>
+            <div id="ocean-auth" role="status" hidden></div>
+          </section>
+          </div>
+          <section class="ocean-allocation" aria-label="资产分布">
+            <div class="ocean-section"><h2>资产分布</h2><button type="button" onclick="document.querySelector('.term-zone-portfolio').scrollIntoView({block:'start'})">查看持仓 <i class="ti ti-arrow-up-right" aria-hidden="true"></i></button></div>
+            <div id="ocean-allocation"></div>
+          </section>
+          <section id="wi-home" aria-label="收益与风险"></section>
           <div class="term-nav-goal ov-hero-goal-compact" id="goal-bar-wrap">
             <div class="ov-goal-inner">
               <div class="ov-goal-hd">
@@ -4047,7 +4074,7 @@ async function fetchAiAdvice(){
 }
 
 // ══ OVERVIEW ══
-let ovChart=null,ovDashChartRegion=null,ovDashChartLiq=null,ovGoalChart=null,ovRange=30,__ovChartDays=null,__ovChartDark=null;
+let ovChart=null,ovDashChartRegion=null,ovDashChartLiq=null,ovGoalChart=null,ovRange='month',__ovChartDays=null,__ovChartDark=null;
 let ovEventsFilter='all';
 let ovEventsExpanded=false;
 
@@ -5111,8 +5138,7 @@ function initIntelHeightObserver(){
 }
 function setRange(days,btn){
   ovRange=days;
-  document.querySelectorAll('.term-nav-chart .rt').forEach(b=>b.classList.remove('active'));
-  btn.classList.add('active');
+  document.querySelectorAll('#ov-dash .rt').forEach(b=>{b.classList.toggle('active',b===btn);b.setAttribute('aria-pressed',String(b===btn));});
   renderNavMiniChart(days);
 }
 function renderNavMiniChart(days,opts){
@@ -5120,13 +5146,15 @@ function renderNavMiniChart(days,opts){
   const force=!!opts.force;
   days=days==null?ovRange:days;
   const td=today(),state=valuationStatus(),valuationComplete=state.complete&&(state.rows?.length!==0||state.knownCny>0);
-  const cutoff=WealthMath.dayIndex(td)-days;
+  const view=globalThis.OceanOverview?.period(days,td,state);
+  const cutoff=view?view.cutoff:WealthMath.dayIndex(td)-days;
   const snapshots=new Map();
   for(const n of D.navHistory||[]){
     if(!n||n.complete===false||WealthMath.dayIndex(n.date)===null||n.date>td||
-       WealthMath.number(n.cny)===null||n.cny<0||days<9999&&WealthMath.dayIndex(n.date)<cutoff)continue;
+       WealthMath.number(n.cny)===null||n.cny<0||WealthMath.dayIndex(n.date)<cutoff)continue;
     snapshots.set(n.date,{...n,cny:WealthMath.round(n.cny)});
   }
+  if(view?.report && view.report.date<td && (days!==9999||!snapshots.has(view.report.date)))snapshots.set(view.report.date,{date:view.report.date,cny:view.report.opening});
   const saved=[...snapshots.values()].sort((a,b)=>a.date.localeCompare(b.date));
   const hist=valuationComplete?[...saved.filter(p=>p.date<td),{date:td,cny:WealthMath.round(state.knownCny??totalCNY())}]:saved;
   const insights=globalThis.WealthInsights;
@@ -5134,7 +5162,8 @@ function renderNavMiniChart(days,opts){
   const lbls=hist.map(n=>n.date),vals=hist.map(n=>n.cny);
   const latest=vals.at(-1)||0,first=vals[0]||0,chg=WealthMath.sum([latest,-first]);
   const lbl=document.getElementById('ov-nav-lbl'),gainLabel=document.getElementById('ov-range-gain');
-  const report=globalThis.PortfolioAnalysis?.rangeReturn?.(days,hist[0],state);
+  const report=view?view.report:globalThis.PortfolioAnalysis?.rangeReturn?.(days,hist[0],state);
+  if(view)OceanOverview.draw(view,state,hist,limits);
   const asMoney=v=>(v<0?'−':v>0?'+':'')+fc(Math.abs(v),'CNY',2);
   if(gainLabel){
     gainLabel.hidden=!report;
@@ -5151,12 +5180,12 @@ function renderNavMiniChart(days,opts){
   }
   const ctx=document.getElementById('chart-ov');if(!ctx)return;
   const empty=document.getElementById('ov-trend-empty');
-  const enough=hist.length>=2&&D.navHistory.length>=1;
+  const enough=hist.length>=2;
   ctx.hidden=!enough;
   if(empty)empty.hidden=enough;
   if(!enough){if(ovChart){ovChart.destroy();ovChart=null;}return;}
-  const isDark=!document.body.classList.contains('light');
-  const line=isDark?'#82adff':'#245ecc';
+  const isDark=!!ctx.closest?.('.ocean-lead')||!document.body.classList.contains('light');
+  const line=isDark?'#82d7ff':'#245ecc';
   const markers=insights?.extremeMarkers?.(limits,vals.length,line,isDark)||{pointRadius:vals.length<30?3:0,pointBackgroundColor:line};
   if(ovChart&&!force&&__ovChartDays===days&&__ovChartDark===isDark){
     ovChart.data.labels=lbls;
@@ -5166,12 +5195,9 @@ function renderNavMiniChart(days,opts){
     return;
   }
   if(ovChart){try{ovChart.destroy();}catch(e){}ovChart=null;}
-  const g=ctx.getContext('2d').createLinearGradient(0,0,0,200);
-  g.addColorStop(0,isDark?'rgba(130,173,255,.14)':'rgba(36,94,204,.10)');
-  g.addColorStop(1,isDark?'rgba(130,173,255,0)':'rgba(36,94,204,0)');
-  const grid=isDark?'rgba(255,255,255,.06)':'rgba(28,25,23,.08)';
-  const tick=isDark?'#989faa':'#5b6575';
-  ovChart=new Chart(ctx,{type:'line',data:{labels:lbls,datasets:[{data:vals,borderColor:line,backgroundColor:g,borderWidth:2,fill:true,cubicInterpolationMode:'monotone',...markers,pointHoverRadius:6,pointBorderWidth:0}]},options:{responsive:true,maintainAspectRatio:false,animation:false,plugins:{legend:{display:false},tooltip:{callbacks:{label:c=>fc(c.raw,'CNY',2)}}},scales:{x:{grid:{color:grid},ticks:{maxTicksLimit:6,font:{family:'ui-monospace,monospace',size:10},color:tick}},y:{grid:{color:grid},ticks:{callback:v=>fc(v,'CNY',0),font:{family:'ui-monospace,monospace',size:10},color:tick}}}}});
+  const config=globalThis.OceanOverview?.trend(ctx,lbls,vals,markers)||
+    {type:'line',data:{labels:lbls,datasets:[{data:vals,borderColor:line,...markers}]},options:{responsive:true,maintainAspectRatio:false}};
+  ovChart=new Chart(ctx,config);
   __ovChartDays=days;
   __ovChartDark=isDark;
 }

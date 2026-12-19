@@ -3,6 +3,7 @@
   const root=document.getElementById('market-board');
   if(!root)return;
   const page=document.getElementById('page-news');
+  const home=document.getElementById('page-overview'),summary=document.getElementById('ocean-market');
   const snapshot=document.getElementById('market-review-snapshot');
   const demo=snapshot?JSON.parse(snapshot.textContent):null;
   const names={cpi:'消费价格 CPI',jobs:'非农就业',pce:'消费物价 PCE',gdp:'实际 GDP',retail:'零售销售',fed:'FOMC 利率决议',bonds:'美国国债'};
@@ -13,7 +14,7 @@
   const etfs=new Set('VOO QQQ QQQM SPY IVV NDQ VTI VXUS SCHD IWM SGOV SHV BIL GLD TLT VAS VGS VEU VTS VDHG A200 VHY IOZ IAF HNDQ QQQJ VUG VT DIA ARKK'.split(' '));
   const hosts=/^(?:www\.bls\.gov|(?:www|apps)\.bea\.gov|www\.census\.gov|www\.federalreserve\.gov|home\.treasury\.gov|(?:data|www)\.sec\.gov|abc\.xyz|nvidianews\.nvidia\.com|news\.skhynix\.com|www\.asx\.com\.au)$/;
   const data=Object.create(null);
-  let symbols=[],filter=0,zone=0,busy=false,folded=false,plot=false,started=0,poll;
+  let symbols=[],filter=0,zone=0,busy=false,folded=false,plot=false,started=0,stocksStarted=0,poll;
   const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
   const link=(url,title)=>{
     if(!url)return '';
@@ -124,8 +125,60 @@
     if(tickers.has('GOOGL'))tickers.delete('GOOG');
     return [...tickers].sort();
   }
+  const needsLogin=()=>Object.values(data).some(d=>d?.login);
+  const signInNote='登录已失效，市场数据暂停更新。<a href="/" target="_blank" rel="noopener">重新登录</a>';
+  function homeSummary(){
+    if(!summary)return;
+    const auth=summary.querySelector('#ocean-auth');
+    auth.hidden=!needsLogin();
+    if(!auth.hidden&&!auth.firstChild)auth.innerHTML=signInNote;
+    const tags={cpi:'CPI',jobs:'非农就业',pce:'PCE',retail:'零售销售',fed:'FOMC',gdp:'GDP'};
+    const upcoming=macro.filter(k=>Date.parse(data[k]?.next?.at)>now())
+      .sort((a,b)=>Date.parse(data[a].next.at)-Date.parse(data[b].next.at));
+    const nextButton=summary.querySelector('#ocean-next');
+    const uncertain=macro.some(k=>!data[k]?.next?.at||data[k]?.calendarError||data[k]?.unavailable||expired(data[k]));
+    if(upcoming.length){
+      const when=Date.parse(data[upcoming[0]].next.at);
+      const same=upcoming.filter(k=>Date.parse(data[k].next.at)===when);
+      const p=Object.fromEntries(formatters[0].formatToParts(when).map(x=>[x.type,x.value]));
+      const warning=same.some(k=>expired(data[k])||data[k].calendarError)?' · 旧日程':
+        same.some(k=>data[k].next.tentative)?' · 暂定':uncertain?' · 部分待核实':'';
+      const periods=same.map(k=>data[k].next.period).filter(Boolean).map(s=>String(s)
+        .replace(new RegExp('^'+p.year+'年'),'').replace(new RegExp('^'+p.year+' Q([1-4])'),'第$1季度'));
+      const year=p.year===formatters[0].formatToParts(now()).find(v=>v.type==='year').value?'':p.year+' 年 · ';
+      const approx=same.some(k=>data[k].next.approx);
+      nextButton.innerHTML='<span class="ocean-day"><small>'+Number(p.month)+' 月</small><b>'+p.day+'</b></span><span>'+
+        '<small>下次公布 · 北京时间'+warning+'</small><strong>'+(approx?'约 ':'')+p.hour+':'+p.minute+'　'+same.map(k=>tags[k]).join(' / ')+'</strong>'+
+        '<small>'+esc(periods.length?year+[...new Set(periods)].join(' · '):p.year+' 年')+'</small></span>';
+    }else nextButton.textContent=busy?'正在核对官方日程…':'下次公布时间待确认 · 查看完整日程';
+    const reading=(k,title,number)=>{
+      const d=data[k],v=d?.values;
+      const date=k==='bonds'?(d?.period||'').replace(/^\d{4}-/,'').replace('-','/'):
+        (d?.period||'').replace(new RegExp('^'+new Date(now()).getUTCFullYear()+'年'),'');
+      const msg=!v?(busy&&!d?.unavailable?'核对中':'暂不可用'):expired(d)?'旧数据':'';
+      return '<button type="button" data-market-open="'+k+'"><span>'+title+
+        (msg?'<small>'+msg+'</small>':'')+'</span><b>'+(v?number(v):'—')+'</b><span>'+esc(date||'—')+'</span></button>';
+    };
+    const html='<div><span>最新公布</span><span>统计期 / 观测日</span></div>'+
+      reading('cpi','CPI 同比',v=>pc(v.yoy))+reading('jobs','新增非农',v=>fmt(v.payroll,0,true)+(Number.isFinite(v.payroll)?' 人':''))+
+      reading('bonds','10 年美债',v=>pc(v.tenYear,false,2));
+    const rows=summary.querySelector('#ocean-readings');
+    if(rows.innerHTML!==html)rows.innerHTML=html;
+  }
+  summary?.addEventListener('click',e=>{
+    const button=e.target.closest('[data-market-open]');
+    if(!button)return;
+    const key=button.dataset.marketOpen;
+    folded=false;filter=key==='bonds'?2:key?1:0;zone=0;
+    showPage('news');draw();
+    requestAnimationFrame(()=>{
+      const target=key==='bonds'?root.querySelector('.mk-curve'):key?root.querySelector('[data-feed="'+key+'"]'):root;
+      (target||root).scrollIntoView({block:'start',behavior:'instant'});
+    });
+  });
   function draw(){
-    
+    homeSummary();
+    if(!demo&&!page?.classList.contains('active'))return;
     const focus=root.contains(document.activeElement)?document.activeElement:null;
     const selected=macro.filter(k=>!filter||filter===(k==='fed'?2:1));
     const showRates=!filter||filter===2,showStocks=!filter||filter===3;
@@ -135,7 +188,7 @@
       (demo?'<small>离线快照</small>':'<button data-action="refresh" '+(busy?'disabled':'')+'>'+(busy?'更新中…':'刷新')+'</button>')+
       '<button data-action="fold" aria-expanded="'+!folded+'">'+(folded?'展开':'收起')+'</button></div>'+
       '<div class="mk-tabs" role="group" aria-label="筛选市场数据">'+groups.map((s,i)=>'<button data-action="'+i+'" aria-pressed="'+(i===filter)+'">'+s+'</button>').join('')+'</div></div>'+
-      '<div class="mk-status" role="status">'+(count?count+' 项未能获取新数据，已在相应项目标注。':'')+'</div>'+
+      '<div class="mk-status" role="status">'+(needsLogin()?signInNote:count?count+' 项未能获取新数据，已在相应项目标注。':'')+'</div>'+
       (folded?'':(showRates?bonds():'')+(selected.length?'<div class="mk-grid">'+selected.map(economic).join('')+'</div>':'')+
       (plot&&showRates&&data.fed?.dots?dots(data.fed):'')+
       (showStocks?'<div class="mk-section"><h3>持仓公司财报</h3><small>原币 · 仅个股</small></div>'+
@@ -157,6 +210,10 @@
     try{
       const url='/api/market?feed='+(names[k]?k:'earnings&symbol='+encodeURIComponent(k))+(force?'&refresh=1':'');
       const res=await fetch(url,{cache:'no-store',credentials:'same-origin',signal:ctrl.signal});
+      if(res.status===401){
+        data[k]=prior?{...prior,stale:true,login:true,reason:'login'}:{unavailable:true,login:true};
+        return;
+      }
       if(!res.ok)throw Error();
       const v=await res.json();
       if((v.symbol||v.key)!==k||!v.values||!Number.isFinite(Date.parse(v.updated)))throw Error();
@@ -164,23 +221,37 @@
       data[k]=v;
       if(!v.stale)try{localStorage.setItem(prefix+k,JSON.stringify(v));}catch { /* memory only */ }
     }catch{
-      data[k]=prior?{...prior,stale:true,reason:'upstream'}:{unavailable:true};
+      data[k]=prior?{...prior,stale:true,login:false,reason:'upstream'}:{unavailable:true};
     }finally{clearTimeout(timer);draw();}
   }
-  const visible=()=>page?.classList.contains('active')&&!document.hidden;
+  const inNews=()=>page?.classList.contains('active');
+  const visible=()=>!document.hidden&&(inNews()||(summary&&home?.classList.contains('active')));
   async function update(force=false){
     if(demo||busy||!visible())return;
-    const nextStocks=stocks(),current=[...macro,'bonds',...nextStocks];
-    const changed=nextStocks.join()!==symbols.join();
-    if(!force&&!changed&&now()-started<interval&&!current.some(k=>past(data[k])&&!data[k]?.stale))return;
-    symbols=nextStocks;
-    for(const k of Object.keys(data))if(!current.includes(k))delete data[k];
-    for(const k of current)if(!data[k])data[k]=cached(k);
-    busy=true; started=now();draw();
+    // Both routes use the same seven public feeds. Never request issuers on the overview.
+    const feeds=[...macro,'bonds'],nextStocks=inNews()?stocks():symbols;
+    const due=keys=>keys.some(k=>past(data[k])&&!data[k]?.stale);
+    const retryLogin=needsLogin()&&now()-started>=60000;
+    const macroDue=force||retryLogin||now()-started>=interval||due(feeds);
+    const stockDue=inNews()&&(force||retryLogin||nextStocks.some(k=>data[k]?.login)||nextStocks.join()!==symbols.join()||now()-stocksStarted>=interval||due(nextStocks));
+    if(!macroDue&&!stockDue)return;
+    if(stockDue){
+      for(const k of symbols)if(!nextStocks.includes(k))delete data[k];
+      symbols=nextStocks;stocksStarted=now();
+    }
+    if(macroDue)started=now();
+    for(const k of [...feeds,...symbols])if(!data[k])data[k]=cached(k);
+    busy=true;draw();
     try{
-      const issuers=async()=>{for(const s of symbols)await load(s,force);};
-      await Promise.all([...macro,'bonds'].map(k=>load(k,force)).concat(issuers()));
-    }finally{busy=false;draw();}
+      const issuers=async()=>{if(stockDue)for(const s of symbols){
+        if(!inNews()){stocksStarted=0;break;}
+        await load(s,force);
+      }};
+      await Promise.all((macroDue?feeds:[]).map(k=>load(k,force)).concat(issuers()));
+    }finally{
+      busy=false;draw();
+      if(inNews()&&(!stocksStarted||stocks().join()!==symbols.join()))update();
+    }
   }
   root.addEventListener('click',e=>{
     const a=e.target.closest('button')?.dataset.action;
@@ -196,10 +267,12 @@
   function wake(){
     clearInterval(poll);
     if(!visible())return;
+    draw();
     update();
     poll=setInterval(()=>update(),60000);
   }
   if(page)new MutationObserver(wake).observe(page,{attributes:true,attributeFilter:['class']});
+  if(summary&&home)new MutationObserver(wake).observe(home,{attributes:true,attributeFilter:['class']});
   document.addEventListener('visibilitychange',wake);
   window.addEventListener('online',()=>update(true));
   wake();
