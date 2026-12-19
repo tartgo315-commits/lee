@@ -13,10 +13,10 @@ async function retrieve(url){
   if(u.pathname==='/files/company_tickers.json' && tickerMap?.until>Date.now())return tickerMap.text;
   const ctrl=new AbortController(),timer=setTimeout(()=>ctrl.abort(),11000);
   try{
-    const r=await fetch(url,{signal:ctrl.signal,redirect:'error',headers:{
+    const r=await fetch(url,{signal:ctrl.signal,redirect:'manual',headers:{
       'User-Agent':'LEE Wealth/1.0 (https://lee-dmo.pages.dev/)',Accept:'*/*'
     }});
-    requireValue(r.ok);
+    if(!r.ok)throw new Error('source-'+r.status);
     const text=await r.text();
     requireValue(text && text.length<12500000);
     if(u.pathname==='/files/company_tickers.json' && JSON.parse(text)['0']?.ticker) tickerMap={text,until:Date.now()+86400000};
@@ -84,7 +84,10 @@ export async function marketRequest(request,{get=retrieve,now=Date.now(),cache=g
     pending.set(id,run().finally(()=>pending.delete(id)));
   }
   try{return send(await pending.get(id));}
-  catch{return old?send({...old,stale:true,reason:'upstream'}):send({key,unavailable:true},503);}
+  catch(error){
+    const reason=/^source-\d{3}$/.test(error.message)?error.message:error.message==='Unconfirmed release'?'unconfirmed':error.name==='AbortError'?'timeout':'fetch';
+    return old?send({...old,stale:true,reason}):send({key,unavailable:true,reason},503);
+  }
 }
 export async function onRequest({request}){return marketRequest(request);}
 
