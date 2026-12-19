@@ -1064,6 +1064,8 @@ body.light .topbar,body:not(.light) .topbar{background:var(--bg-card)}
 <script src="portfolio-analysis.js"></script>
 <link rel="stylesheet" href="market-board.css">
 <script src="market-board.js" defer></script>
+<link rel="stylesheet" href="circle-monitor.css?v=20261219.5">
+<script src="circle-monitor.js?v=20261219.5" defer></script>
 <link rel="stylesheet" href="ocean-overview.css">
 <script src="ocean-overview.js"></script>
 </head>
@@ -1211,6 +1213,7 @@ body.light .topbar,body:not(.light) .topbar{background:var(--bg-card)}
             <button id="ocean-next" type="button" data-market-open>正在核对官方日程…</button>
             <div id="ocean-readings" aria-live="polite"></div>
             <div id="ocean-auth" role="status" hidden></div>
+            <button type="button" id="ocean-circle-link">Circle · USDC 专项观察 <i class="ti ti-arrow-up-right" aria-hidden="true"></i></button>
           </section>
           </div>
           <section class="ocean-allocation" aria-label="资产分布">
@@ -1438,6 +1441,7 @@ body.light .topbar,body:not(.light) .topbar{background:var(--bg-card)}
 
     <!-- NEWS -->
     <div class="page" id="page-news">
+      <section id="circle-monitor" aria-label="Circle USDC 长期观察"></section>
       <section id="market-board" aria-label="宏观与市场"></section>
       <div class="page-header">
         <div>

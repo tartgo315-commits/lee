@@ -1,0 +1,38 @@
+#circle-monitor{margin:0 0 16px;padding:16px;border:1px solid var(--card-border,var(--border));border-radius:14px;background:var(--bg-card);color:var(--text-1);font:13px/1.55 Inter,system-ui,"Microsoft YaHei",sans-serif;font-variant-numeric:tabular-nums;scroll-margin-top:130px;overflow-wrap:anywhere;--cm-blue:#80c4ff;--cm-pos:#43d8aa;--cm-neg:#ff8a91}
+#circle-monitor:empty{display:none}
+body.light #circle-monitor{--cm-blue:#135e99;--cm-pos:#087c66;--cm-neg:#a32b3c}
+#circle-monitor .cm-head,#circle-monitor .cm-sect,#circle-monitor .cm-chart-head{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+#circle-monitor h2{color:var(--text-1);font-size:18px;font-weight:680;letter-spacing:-.02em}
+#circle-monitor h3{font-size:15px;font-weight:650;color:var(--text-1)}
+#circle-monitor h4{font-size:14px;font-weight:650;color:var(--text-1)}
+#circle-monitor p,#circle-monitor .cm-meta,#circle-monitor .cm-sect>span{font-size:12px;color:var(--text-3);line-height:1.55}
+#circle-monitor .cm-meta{margin:8px 0}
+#circle-monitor a{color:var(--cm-blue);text-decoration:none}
+#circle-monitor a:hover{text-decoration:underline}
+#circle-monitor button{background:var(--bg-muted);border:1px solid var(--border);border-radius:7px;color:var(--text-2);padding:7px 10px;cursor:pointer;font:inherit}
+#circle-monitor button[aria-pressed=true]{border-color:var(--cm-blue);color:var(--cm-blue)}
+#circle-monitor button:disabled{opacity:.55;cursor:wait}
+#circle-monitor .cm-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:10px 0}
+#circle-monitor .cm-grid article,#circle-monitor .cm-policy article{min-width:0;border:1px solid var(--border);border-radius:10px;background:var(--bg-muted);padding:12px;display:flex;flex-direction:column;gap:4px}
+#circle-monitor .cm-grid span{color:var(--text-3);font-size:12px}
+#circle-monitor .cm-grid strong{font:650 clamp(20px,3vw,31px)/1.2 var(--mono,monospace);color:var(--text-1);letter-spacing:-.04em}
+#circle-monitor .cm-grid .cm-textval{font-size:22px;line-height:1.2;font-weight:650;font-family:inherit;letter-spacing:0}
+#circle-monitor small{color:var(--text-2);font-size:12px}
+#circle-monitor .cm-pos{color:var(--cm-pos)!important}
+#circle-monitor .cm-neg{color:var(--cm-neg)!important}
+#circle-monitor details{margin-top:12px;border-top:1px solid var(--border);padding-top:10px}
+#circle-monitor summary{cursor:pointer;color:var(--cm-blue);font-weight:600;list-style-position:inside}
+#circle-monitor .cm-chart-head{margin:14px 0 8px}
+#circle-monitor .cm-control{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+#circle-monitor .cm-chart{position:relative;height:220px;width:100%;margin-bottom:12px}
+#circle-monitor .cm-table-wrap{overflow:auto}
+#circle-monitor .cm-table{width:100%;border-collapse:collapse;font:inherit}
+#circle-monitor caption{text-align:left;font-size:12px;color:var(--text-3);margin-bottom:4px}
+#circle-monitor .cm-table td,#circle-monitor .cm-table th{border-bottom:1px solid var(--border);padding:7px 6px;text-align:right;font-size:12px;white-space:nowrap}
+#circle-monitor .cm-table th:first-child{text-align:left;color:var(--text-3);font-weight:500}
+#circle-monitor .cm-sect{margin-top:19px;border-top:1px solid var(--border);padding-top:14px}
+#circle-monitor .cm-policy{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:10px}
+#circle-monitor .cm-policy p{flex:1}
+#circle-monitor .cm-thesis{border-left:3px solid var(--cm-blue);background:var(--bg-muted);padding:10px 12px;margin:14px 0 0;border-radius:4px}
+#ocean-circle-link{display:block;width:100%;text-align:left;color:var(--accent-blue);margin-top:8px;background:transparent;border:0;padding:7px 0;font-family:inherit;font-weight:600;font-size:12px;line-height:1.5;cursor:pointer}
+@media(max-width:640px){#circle-monitor{padding:12px}#circle-monitor .cm-grid,#circle-monitor .cm-policy{grid-template-columns:1fr;gap:7px}#circle-monitor .cm-grid article{padding:10px}#circle-monitor .cm-chart{height:185px}#circle-monitor .cm-chart-head{gap:8px}#circle-monitor .cm-control button{padding:5px 7px}}
