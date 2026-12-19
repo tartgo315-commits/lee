@@ -1062,6 +1062,8 @@ body.light .topbar,body:not(.light) .topbar{background:var(--bg-card)}
 <script src="index-weights.js"></script>
 <script src="wealth-insights.js"></script>
 <script src="portfolio-analysis.js"></script>
+<link rel="stylesheet" href="market-board.css">
+<script src="market-board.js" defer></script>
 </head>
 <body>
 <div id="pin-overlay" class="pin-overlay" style="display:none" aria-modal="true" role="dialog" aria-labelledby="pin-overlay-title">
@@ -1409,6 +1411,7 @@ body.light .topbar,body:not(.light) .topbar{background:var(--bg-card)}
 
     <!-- NEWS -->
     <div class="page" id="page-news">
+      <section id="market-board" aria-label="宏观与市场"></section>
       <div class="page-header">
         <div>
           <div class="ph-label"><i class="ti ti-news"></i> 资产相关资讯</div>
@@ -1589,7 +1592,7 @@ body.light .topbar,body:not(.light) .topbar{background:var(--bg-card)}
 <div class="overlay" id="modal-insights" role="dialog" aria-modal="true" aria-label="事件与风险详情">
   <div class="modal insights-modal">
     <div class="modal-title"><span>事件与风险</span><button class="modal-x" onclick="closeModal('modal-insights')" aria-label="关闭"><i class="ti ti-x"></i></button></div>
-    <p class="insights-intro">仅显示未来日程、到期待处理事项和当前风险。</p>
+    <p class="insights-intro">仅显示未来日程、到期待处理事项和当前风险。<button type="button" class="market-jump" onclick="closeModal('modal-insights');showPage('news');requestAnimationFrame(()=>document.getElementById('market-board').scrollIntoView({block:'start'}))">宏观与市场 ↗</button></p>
             <aside class="term-zone term-zone-intel intel-mode-events"><div class="intel-switch" aria-label="事件与风险切换"><button type="button" class="btn btn-ghost btn-sm" aria-pressed="true" onclick="setIntelView('events',this)">未来日程</button><button type="button" class="btn btn-ghost btn-sm" aria-pressed="false" onclick="setIntelView('risk',this)">风险检查</button></div>
           <div class="term-intel-events">
             <div class="card ov-events-card mb-0" id="ov-events-card">
