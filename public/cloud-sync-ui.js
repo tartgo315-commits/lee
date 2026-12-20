@@ -16,7 +16,7 @@
       beforeUpload:()=>ledgerStore.assertWritable(),
       isEditing:()=>!!document.querySelector('[id^="modal"].open'),
       backup:value=>{try{localStorage.setItem(BACKUP,JSON.stringify(value));}catch{throw Error('本机恢复备份空间不足，已暂停读取或覆盖，请先导出JSON备份。');}},
-      replace:async data=>{if(!data||!Array.isArray(data.products))throw Error('线上账本格式无效');const next=WealthMath.migrate(Object.assign(blank(),data));ledgerStore.write(next);D=next;calculationStorageReadFailed=false;refreshAfterMovement();maybeShowHttpDataTip();setTimeout(()=>{void pollFinnhubQuotesOnce();void autoRefreshQuotesSilent();},0);},
+      replace:async data=>{if(!data||!Array.isArray(data.products))throw Error('线上账本格式无效');const next=WealthMath.migrate(Object.assign(blank(),data));ledgerStore.write(next);D=next;calculationStorageReadFailed=false;refreshAfterMovement();maybeShowHttpDataTip();setTimeout(()=>{void autoRefreshQuotesSilent();},0);},
     });
     if(calculationStorageReadFailed){update({kind:'offline',message:'本机账本读取失败，请先导出或恢复本机数据；线上未被覆盖。'});return;}
     // Secondary trigger when the page is open. The server rechecks the clock and ledger revision.

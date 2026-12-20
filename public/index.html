@@ -1068,7 +1068,12 @@ body.light .topbar,body:not(.light) .topbar{background:var(--bg-card)}
 <script src="circle-monitor.js?v=20261219.5" defer></script>
 <link rel="stylesheet" href="ocean-overview.css">
 <script src="ocean-overview.js"></script>
-</head>
+<style>
+#ov-dash.awaiting-first-value :is(#ov-cny,#ov-usd,#ov-aud){visibility:hidden}
+#ov-dash .ocean-return{flex-wrap:wrap;height:auto}
+#ov-dash .ocean-return #quote-recomputed-at:not([hidden]){display:block!important;white-space:normal;overflow-wrap:anywhere;line-height:1.5;font-size:12px;flex-basis:100%;max-width:100%}
+#ov-dash .ocean-return #quote-recomputed-at[data-stale=yes]{color:#ffce89}
+</style></head>
 <body>
 <div id="pin-overlay" class="pin-overlay" style="display:none" aria-modal="true" role="dialog" aria-labelledby="pin-overlay-title">
   <div class="pin-shell">
@@ -2213,7 +2218,7 @@ function recordStockSessions(snapshot){
   if(!snapshot?.symbol)return snapshot;
   const symbol=snapshot.symbol,previous=yahooQuoteMetaBySym.get(symbol);let stored=previous?.snapshot;for(const p of D.products.filter(p=>p.type==='stock_us'&&WealthMath.stockIdentity(p).ticker===symbol))stored=StockSessions.merge(stored,p.quoteSessions);const merged=StockSessions.merge(stored,snapshot),selected=StockSessions.select(merged);
   yahooQuoteMetaBySym.set(symbol,{state:selected?{regular:'REGULAR',pre:'PRE',post:'POST',overnight:'OVERNIGHT'}[selected.kind]:merged.marketState,snapshot:merged,t:Date.now()});
-  for(const p of D.products.filter(p=>p.type==='stock_us'&&WealthMath.stockIdentity(p).ticker===symbol)){p.quoteSessions=StockSessions.merge(p.quoteSessions,merged);}
+  
   return merged;
 }
 function stockSessionResult(symbol,price,source='yahoo'){
@@ -2564,20 +2569,7 @@ function updateStockQuoteFallbackBanner(){
   el.style.display='none';
   }finally{syncNavigationNotices();}
 }
-function hydrateStocksFromCacheOnLoad(){
-  const stocks=D.products.filter(p=>p.type==='stock_us'&&!isZeroStock(p)&&p.ticker);
-  if(!stocks.length)return;
-  let any=false;
-  for(const p of stocks){
-    const sym=WealthMath.stockIdentity(p).ticker;
-    const c=getCachedStockPrice(sym);
-    if(!c||!(c.price>0))continue;
-    p.currentPrice=c.price;if(c.sessions)recordStockSessions(c.sessions);p.quoteReference=!!c.estimated;p.quoteSelection=c.selection||null;
-    stockPriceSourceBySym.set(sym,{source:'cache',provider:c.provider||null,session:c.session||null,delayed:!!c.delayed,sourceUrl:c.sourceUrl||null,timestamp:c.timestamp,estimated:!!c.estimated,quoteAt:c.quoteAt||null});
-    any=true;
-  }
-  if(any)updateStockQuoteFallbackBanner();
-}
+
 function parseTwelveDataQuotePayload(d){
   if(!d||d.error)return null;
   if(typeof d.code==='number'&&d.code>=400)return null;
@@ -2660,7 +2652,7 @@ const FH_QUOTE_STAGGER_MS=700;
 const FX_AUTO_MAX_DRIFT_PCT=0.0008;
 const QUOTE_AUTO_MAX_JUMP_PCT=0.03;
 let finnhubWs=null,finnhubReconnectTimer=null,finnhubCloseIntent=false,finnhubSaveTimer=null,finnhubAggTimer=null,finnhubQuotePollTimer=null;
-function applyFxRatesIfStable(fx,force){
+function applyFxRatesIfStable(fx,force,stage=false){
   if(!fx||!(fx.USD>0)||!(fx.AUD>0))return false;
   const last=Date.parse(D.fxMeta?.quoteAt),incoming=Date.parse(fx._meta?.quoteAt);
   if(Number.isFinite(last)&&last<=Date.now()+120000&&incoming<last)return false;
@@ -2673,7 +2665,7 @@ function applyFxRatesIfStable(fx,force){
   const { _meta,...rates }=fx;Object.assign(D.fx,rates);
   D.fxMeta={...(_meta||{source:'日度汇率接口'}),updatedAt:new Date().toISOString()};
   FX_RATES.syncCross();
-  if(valuationBefore){D.lastValuationRefresh=explainValuationRefresh(valuationBefore);renderValuationExplanation();}
+  if(valuationBefore&&!stage){D.lastValuationRefresh={...explainValuationRefresh(valuationBefore),completedAt:D.lastValuationRefresh?.completedAt};renderValuationExplanation();}
   return true;
 }
 function commitLiveQuotePrice(prev,next,force){
@@ -2816,7 +2808,7 @@ function patchUsStockLiveRow(sym,price,opts){
   for(const other of matching){other.currentPrice=price;other.updatedAt=p.updatedAt;other.quoteReference=p.quoteReference;other.quoteSelection=sessionMatches&&['yahoo','nasdaq','cache'].includes(source)?selected:null;if(sessionMatches&&['yahoo','nasdaq'].includes(source)){other.quoteSessions=snapshot;other.marketState=p.marketState;}}
   const cached=source==='cache'?getCachedStockPrice(T):null;
   const metadata={source,timestamp,provider:cached?.provider||source,delayed:!!(selected?.delayed||cached?.delayed),sourceUrl:selected?.sourceUrl||cached?.sourceUrl||null,estimated:p.quoteReference,quoteAt:sessionMatches?selected.at:null,session:sessionMatches?selected.kind:null,sessions:sessionMatches?snapshot:null,selection:sessionMatches?selected:null};
-  stockPriceSourceBySym.set(T,metadata);
+  stockPriceSourceBySym.set(T,metadata);if(opts?.stage)return true;
   if(source!=='cache')writeStockPriceCache(T,price,metadata);
   refreshOVTotals();
   patchOverviewStockRow(T,price);
@@ -2936,10 +2928,10 @@ async function pollFinnhubQuotesOnce(){
   if(document.hidden)return;
   if(stockPollInFlight)return stockPollInFlight;
   const signature=[...finnhubDesiredSymbols()].sort().join(',');
-  if(!signature)return;
+  if(!signature){if(D.products.length)await runFinnhubQuotePoll();return;}
   let previous=stockLastPoll;
   try{const shared=JSON.parse(localStorage.getItem(STOCK_AUTO_POLL_KEY)||'null');if(shared&&(!previous||shared.at>previous.at))previous=shared;}catch(e){}
-  if(previous?.signature===signature&&Date.now()-previous.at>=0&&Date.now()-previous.at<FINNHUB_QUOTE_POLL_MS){if(typeof applySharedStockCache==='function')applySharedStockCache();return;}
+  if(previous?.signature===signature&&Date.now()-previous.at>=0&&Date.now()-previous.at<FINNHUB_QUOTE_POLL_MS){return;}
   const reservation={signature,at:Date.now()};
   stockLastPoll=reservation;
   try{localStorage.setItem(STOCK_AUTO_POLL_KEY,JSON.stringify(reservation));}catch(e){}
@@ -2953,32 +2945,16 @@ async function pollFinnhubQuotesOnce(){
   return stockPollInFlight;
 }
 async function runFinnhubQuotePoll(){
-  const syms=[...finnhubDesiredSymbols()];if(!syms.length||!/^https?:$/.test(location.protocol))return 0;
-  let updated=0;
-  // Four simultaneous requests; no repeated paid-provider credits per minute.
-  for(let i=0;i<syms.length;i+=4)await Promise.all(syms.slice(i,i+4).map(async sym=>{
-    try{const row=await fetchStockPriceYahooOrCacheOnly(sym);if(!(row?.price>0))return;
-      const applied=patchUsStockLiveRow(sym,row.price,{force:row.source==='cache',source:row.source,timestamp:row.timestamp||Date.now()});
-      if(applied&&row.source!=='cache')updated++;
-    }catch{}
-  }));
-  updateStockQuoteFallbackBanner();scheduleOverviewLiveRefresh();return updated;
-}
-function applySharedStockCache(){
-  for(const sym of finnhubDesiredSymbols()){
-    const cached=getCachedStockPrice(sym),current=stockPriceSourceBySym.get(sym);
-    if(cached?.price>0&&cached.timestamp>(current?.timestamp||0)&&(!current?.quoteAt||!cached.quoteAt||cached.quoteAt>=current.quoteAt)){
-      if(cached.sessions)recordStockSessions(cached.sessions);
-      patchUsStockLiveRow(sym,cached.price,{force:false,source:'cache',timestamp:cached.timestamp});
-    }
-  }
+  if(!/^https?:$/.test(location.protocol)||quoteRefreshBusy)return 0;
+  const age=Date.now()-Date.parse(D.lastValuationRefresh?.completedAt);
+  if(!Number.isFinite(age)||age>=AUTO_QUOTE_REFRESH_MS||valuationProblem||D.lastValuationRefresh?.staleReason)return refreshAllQuotes(true);
+  return refreshAllQuotes(true,true);
 }
 function startFinnhubQuotePolling(){
   if(finnhubQuotePollTimer)clearInterval(finnhubQuotePollTimer);
   finnhubQuotePollTimer=setInterval(()=>pollFinnhubQuotesOnce(),FINNHUB_QUOTE_POLL_MS);
-  window.addEventListener('storage',event=>{if(event.key===STOCK_PRICE_CACHE_KEY)applySharedStockCache();});
-  pollFinnhubQuotesOnce();
 }
+
 function initFinnhubUsLive(){
   finnhubCloseIntent=false;
   connectFinnhubWs();
@@ -5088,6 +5064,7 @@ function renderOverviewHoldings(){
 }
 
 function renderOverview(){
+  paintValuationTime();
   if(typeof renderValuationExplanation==='function')renderValuationExplanation();
   document.getElementById('ov-dash').classList.toggle('is-empty',!(D.products||[]).length);
   maybeRollAuWeeklyCompound();
@@ -5725,7 +5702,7 @@ function goldUnitQuoteHtml(p){
   if(p.type!=='gold')return '';
   return '<span class="holding-unit-price" style="white-space:normal;font-size:14px" title="'+escAttr(goldQuoteDescription(p))+'">'+escOvHtml((p.goldPrice>0?'¥'+Number(p.goldPrice).toFixed(2)+'/克 · ':'')+goldQuoteDescription(p))+'</span>';
 }
-async function fetchGoldPrice(){
+async function readCcbQuote(){
   if(ccbGoldPending)return ccbGoldPending;
   ccbGoldPending=(async()=>{
     const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),14500);
@@ -5737,16 +5714,19 @@ async function fetchGoldPrice(){
       if(q.source!=='ccb_redemption'||q.unit!=='CNY/g'||!Number.isFinite(at)||at>Date.now()+60000||!(q.price>100&&q.price<20000))throw Error('Invalid CCB quote');
       const golds=D.products.filter(isCcbGold);
       if(golds.some(p=>p.goldQuote?.source==='ccb_redemption'&&Date.parse(p.goldQuote.quoteAt)>at))throw Error('Older CCB quote');
-      for(const p of golds){p.goldPrice=q.price;p.goldQuote=q;p.goldUpdated=q.quoteAt;delete p.goldQuoteFailedAt;}
-      __goldQuoteMeta={...q,label:'建行黄金积存赎回价'};
-      return q.price;
-    }catch(e){
-      for(const p of D.products.filter(isCcbGold))p.goldQuoteFailedAt=new Date().toISOString();
-      return 0;
-    }finally{clearTimeout(timer);}
+      return q;
+    }catch{return null;}finally{clearTimeout(timer);}
   })();
   try{return await ccbGoldPending;}finally{ccbGoldPending=null;}
 }
+async function fetchGoldPrice(){
+  const q=await readCcbQuote();
+  if(!q){for(const p of D.products.filter(isCcbGold))p.goldQuoteFailedAt=new Date().toISOString();return 0;}
+  for(const p of D.products.filter(isCcbGold)){p.goldPrice=q.price;p.goldQuote=q;p.goldUpdated=q.quoteAt;delete p.goldQuoteFailedAt;}
+  __goldQuoteMeta={...q,label:'建行黄金积存赎回价'};
+  return q.price;
+}
+
 /** 上金所 Au99.99 大致交易窗（本地北京时间）；休市时段行情源通常停在最近收盘价 */
 function sgeGoldSessionLabel(now=new Date()){
   const d=now.getDay(),mins=now.getHours()*60+now.getMinutes();
@@ -5883,111 +5863,131 @@ function quoteRefreshMessage(report){
 function showQuoteRefreshResult(rows,before){
   refreshOVTotals();const report=quoteRefreshReport(rows,before,totalCNY()),message=quoteRefreshMessage(report)+(typeof valuationRefreshSummary==='function'&&D.lastValuationRefresh?' · '+valuationRefreshSummary(D.lastValuationRefresh):''),strip=document.getElementById('global-refresh-status'),time=new Intl.DateTimeFormat('zh-CN',{hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(new Date());
   if(strip){strip.textContent=message;strip.className='global-refresh-strip quote-refresh-summary'+(report.warning||quoteAuthRequired?' quote-refresh-warn':'');}
-  const stamp=document.getElementById('quote-recomputed-at');if(stamp){stamp.hidden=false;stamp.textContent='已重算 '+time;stamp.title=message;}
+  paintValuationTime();
   showToast({message:report.delta!==0?'人民币估值已重算 '+(report.delta>0?'+':'')+fc(report.delta,'CNY',2):!report.fresh&&rows.length?'未取得股票新报价，已保留原估值':'已重算，总资产不变',type:report.warning||quoteAuthRequired?'warn':'success',duration:5000});
   return report;
 }
 
-async function refreshAllQuotes(){
-  const strip=document.getElementById('global-refresh-status'),btn=document.getElementById('refresh-all-btn'),snapBtn=document.getElementById('snap-btn');
-  if(quoteRefreshBusy){showToast({message:'正在刷新中，请稍候…',type:'info',duration:2200});return;}
-  const busy=on=>{for(const el of [btn,snapBtn])if(el){el.disabled=!!on;el.style.opacity=on?'.55':'1';}};
-  busy(true);quoteRefreshBusy=true;quoteAuthRequired=false;
-  __woSyncToastId=showToast({message:'正在并行刷新行情…',type:'loading',duration:0});
-  const valuationBefore=typeof valuationRefreshCapture==='function'?valuationRefreshCapture():null;
-  const beforeTotal=totalCNY(),stockResults=[],states=new Map(),jobs=[];
-  const progress=()=>{if(strip){strip.className='global-refresh-strip quote-refresh-summary';strip.textContent=[...states].map(([label,status])=>label+' '+status).join(' · ');}};
-  const add=(label,work)=>{states.set(label,'刷新中');jobs.push(async()=>{let ok=false;try{ok=await work();}catch(e){}states.set(label,ok?'已更新':'未取到新数据，保留原值');refreshOVTotals();progress();});};
+const AUTO_QUOTE_REFRESH_MS=1800000;
+let quoteRefreshBusy=false, pendingValuation=false, valuationProblem='', valuationOwner=null;
+function paintValuationTime(){
+  const el=document.getElementById('quote-recomputed-at');if(!el)return;
+  const report=D.lastValuationRefresh||{}, ms=Date.parse(report.completedAt);
+  const known=Number.isFinite(ms)&&ms<=Date.now()+60000;
+  const problem=valuationOwner===D&&valuationProblem||report.staleReason||'';
+  document.getElementById('ov-dash')?.classList.toggle('awaiting-first-value',!known&&!problem&&!!D.products.length&&quoteRefreshBusy&&valuationOwner===D);
+  const stale=problem||known&&Date.now()-ms>AUTO_QUOTE_REFRESH_MS+60000;
+  const time=known?new Date(ms+28800000).toISOString().slice(0,19).replace('T',' '):'';
+  el.hidden=false;el.dataset.stale=stale?'yes':'no';
+  el.textContent=(known?'上次完整估值 '+time+'（北京时间）':(quoteRefreshBusy?'正在核对持仓和汇率':'尚无完整估值时间'))+
+    (stale?' · 数据可能已过期'+(problem?'（'+problem+'）':''):'')+
+    (known&&quoteRefreshBusy&&valuationOwner===D?' · 更新中':'');
+  el.title='汇率及持仓行情全部校验通过的时间。各市场报价时间请查看估值详情。';
+}
+function requestFullValuation(){
+  if(quoteRefreshBusy){pendingValuation=true;return;}
+  return refreshAllQuotes(true);
+}
+async function autoRefreshQuotesSilent(){return requestFullValuation();}
+async function refreshAllQuotes(silent=false,minute=false){
+  if(quoteRefreshBusy){if(!silent)showToast({message:'正在刷新中，请稍候…',type:'info',duration:2200});return;}
+  if(silent&&!D.products.length)return;
+  const owner=D,strip=document.getElementById('global-refresh-status');
+  const buttons=['refresh-all-btn','snap-btn'].map(id=>document.getElementById(id)).filter(Boolean);
+  const disabled=buttons.map(el=>el.disabled);
+  if(valuationOwner!==D)valuationProblem='';
+  valuationOwner=D;quoteRefreshBusy=true;quoteAuthRequired=false;
+  buttons.forEach(el=>el.disabled=true);
+  let toast,committed=false;
   try{
-    maybeRollAuWeeklyCompound();
-    add('汇率',async()=>{const fx=await quoteWithin(fetchCNYRates(),12000);if(!fx||!applyFxRatesIfStable(fx,true))return false;save();return true;});
-    add('BTC',async()=>{const q=await quoteWithin(fetchBtcPrice(),10000);return updateBtcTicker(q)===true;});
-    const golds=D.products.filter(isCcbGold);
-    if(golds.length)add('黄金',async()=>{const price=await quoteWithin(fetchGoldPrice(),16000);if(!(price>0))return false;golds.forEach(g=>{g.goldPrice=price;g.goldUpdated=__goldQuoteMeta.quoteAt;});updateGoldChip();save();return true;});
-    const stocks=[...new Map(D.products.filter(p=>p.type==='stock_us'&&!isZeroStock(p)&&p.ticker).map(p=>[WealthMath.stockIdentity(p).ticker,p])).values()];
-    if(stocks.length)add('股票',async()=>{const rows=await Promise.all(stocks.map(refreshOneStockQuote));stockResults.push(...rows);save();redrawAllAfterFullQuoteRefresh();return rows.every(r=>r.applied&&r.source!=='cache');});
-    const funds=D.products.filter(p=>p.type==='fund_cn'&&p.fundCode&&String(p.fundCode).trim()&&(p.fundCurrency||'CNY')==='CNY');
-    if(funds.length)add('基金',async()=>{
-      const rows=await Promise.all(funds.map(async f=>applyFundNav(f,await quoteWithin(fetchFundPrice(f.fundCode),12000),true)));
-      save();return rows.every(Boolean);
-    });
-    progress();await Promise.all(jobs.map(work=>work()));
-    if(valuationBefore)D.lastValuationRefresh=explainValuationRefresh(valuationBefore);
-    save();redrawAllAfterFullQuoteRefresh();refreshCurrentView();
-    showQuoteRefreshResult(stockResults,beforeTotal);
-    const failed=[...states].filter(([label,status])=>status!=='已更新').map(([label])=>label);
-    if(strip){strip.textContent+=' · '+[...states].map(([label,status])=>label+' '+status).join(' · ');if(failed.length)strip.classList.add('quote-refresh-warn');}
+    if(!silent){toast=showToast({message:'正在刷新行情…',type:'loading',duration:0});void refreshBtcPrice();}
+    paintValuationTime();
+    const before=valuationRefreshCapture(),beforeTotal=totalCNY();
+    const stocks=[...new Set(D.products.filter(p=>p.type==='stock_us'&&!isZeroStock(p)&&p.ticker).map(p=>WealthMath.stockIdentity(p).ticker))];
+    const funds=minute?[]:D.products.filter(p=>p.type==='fund_cn'&&String(p.fundCode||'').trim()&&(p.fundCurrency||'CNY')==='CNY'&&Number(p.fundShares)>0);
+    const gold=D.products.some(p=>isCcbGold(p)&&Number(p.grams)>0);
+    const safe=(fn,ms)=>quoteWithin(Promise.resolve().then(fn).catch(()=>null),ms);
+    const started=Date.now();
+    const fetchStocks=async()=>{
+      const results=[];
+      for(let i=0;i<stocks.length;i+=4){
+        const batch=await Promise.all(stocks.slice(i,i+4).map(sym=>safe(()=>silent?fetchStockPriceYahooOrCacheOnly(sym):fetchStockPriceWithFallback(sym),20000)));
+        results.push(...batch);
+        if(owner!==D)break;
+      }
+      return results;
+    };
+    const [fx,metal,quotes,navs]=await Promise.all([
+      minute?null:safe(fetchCNYRates,12000),
+      gold?safe(readCcbQuote,16000):null,
+      fetchStocks(),
+      Promise.all(funds.map(p=>safe(()=>fetchFundPrice(p.fundCode),12000)))
+    ]);
+    if(D!==owner||before.facts!==valuationFactSignature(D)||JSON.stringify(D.fx)!==JSON.stringify(before.data.fx)){
+      pendingValuation=true;return;
+    }
+    if(calculationStorageReadFailed)throw Error('账本读取失败');
+    if(quoteAuthRequired)throw Error('登录已失效');
+    const rows=[],sources=new Map(stockPriceSourceBySym);
+    const next={...D,fx:{...D.fx},products:D.products.map(p=>({...p}))};
+    // No awaits or rendering while evaluating this candidate. Keep the live ledger intact on any failure.
+    try{
+      D=next;
+      if(!minute&&(!fx||!applyFxRatesIfStable(fx,!silent,true)))throw Error('汇率更新失败');
+      if(gold){
+        if(!metal||next.products.some(p=>isCcbGold(p)&&Date.parse(p.goldQuote?.quoteAt)>Date.parse(metal.quoteAt)))throw Error('黄金更新失败');
+        for(const p of next.products.filter(isCcbGold)){p.goldPrice=metal.price;p.goldQuote=metal;p.goldUpdated=metal.quoteAt;delete p.goldQuoteFailedAt;}
+      }
+      stocks.forEach((sym,i)=>{
+        const q=quotes[i],prior=next.products.find(p=>p.type==='stock_us'&&WealthMath.stockIdentity(p).ticker===sym)?.currentPrice;
+        if(!q||!q.source||q.source==='cache'||q.source==='twelve'&&q.timestamp<started||
+          !patchUsStockLiveRow(sym,q.price,{...q,force:!silent,stage:true}))throw Error(sym+' 未取得有效报价');
+        rows.push({applied:true,changed:Math.abs(Number(prior)-q.price)>0.000001,source:q.source});
+      });
+      funds.forEach((p,i)=>{if(!applyFundNav(next.products[owner.products.indexOf(p)],navs[i],!silent))throw Error('基金 '+p.fundCode+' 更新失败');});
+      const state=valuationStatus();
+      if(!state.complete||!Number.isFinite(state.knownCny))throw Error('估值不完整');
+      if(!minute)next.lastValuationRefresh={...explainValuationRefresh(before),completedAt:new Date().toISOString()};
+      ledgerStore.write(next);
+      committed=true;
+    }finally{
+      D=owner;
+      if(!committed){stockPriceSourceBySym.clear();sources.forEach((v,k)=>stockPriceSourceBySym.set(k,v));}
+    }
+    owner.products.forEach((p,i)=>{Object.assign(p,next.products[i]);if(gold&&isCcbGold(p))delete p.goldQuoteFailedAt;});
+    Object.assign(owner.fx,next.fx);owner.fxMeta=next.fxMeta;owner.lastValuationRefresh=next.lastValuationRefresh;
+    if(!minute)valuationProblem='';
+    if(metal)__goldQuoteMeta={...metal,label:'建行黄金积存赎回价'};
+    if(typeof CloudSyncUI!=='undefined')CloudSyncUI.changed();
+    updateGoldChip();updateStockQuoteFallbackBanner();redrawAllAfterFullQuoteRefresh();renderSidebar();
+    if(!silent){if(strip)delete strip.dataset.batchError;showQuoteRefreshResult(rows,beforeTotal);}
+    else if(!minute&&strip?.dataset.batchError){strip.textContent='';delete strip.dataset.batchError;}
+    return true;
   }catch(e){
-    if(strip){strip.className='global-refresh-strip quote-refresh-summary quote-refresh-warn';strip.textContent='刷新中断，已保留现有估值：'+(e.message||e);}
-    showToast({message:'同步中断：'+(e.message||String(e)),type:'warn',duration:5200});
+    if(committed){console.error(e);return true;}
+    if(owner!==D){pendingValuation=true;return false;}
+    if(e.code==='STALE_TAB'&&typeof CloudSyncUI!=='undefined')CloudSyncUI.storageConflict();
+    valuationProblem=quoteAuthRequired?'登录已失效，请重新登录':String(e.message||'刷新失败');
+    if(D.lastValuationRefresh?.completedAt&&D.lastValuationRefresh.staleReason!==valuationProblem&&!calculationStorageReadFailed&&e.code!=='STALE_TAB'){
+      // Persist the warning with the existing quote set, never with the rejected candidate.
+      try{
+        const report={...D.lastValuationRefresh,staleReason:valuationProblem};
+        ledgerStore.write({...D,lastValuationRefresh:report});D.lastValuationRefresh=report;
+      }catch{}
+    }
+    const message=valuationProblem+'，已保留原估值，数据可能已过期';
+    if(strip){strip.textContent=message;strip.dataset.batchError='1';strip.className='global-refresh-strip quote-refresh-summary quote-refresh-warn';}
+    if(!silent)showToast({message,type:'warn',duration:5200});
+    return false;
   }finally{
-    dismissToast(__woSyncToastId);__woSyncToastId=null;busy(false);quoteRefreshBusy=false;
-    try{updateTdExpiryChip();}catch(e){}
+    quoteRefreshBusy=false;buttons.forEach((el,i)=>el.disabled=disabled[i]);
+    if(toast)dismissToast(toast);paintValuationTime();
+    if(pendingValuation){pendingValuation=false;setTimeout(requestFullValuation,0);}
   }
 }
-
-const AUTO_QUOTE_REFRESH_MS=1800000;
-let autoQuoteRefreshTimer=null,quoteRefreshBusy=false;
-
-/** 每 30 分钟静默刷新黄金/基金（不含汇率/快照/资讯/美股；美股见 pollFinnhubQuotesOnce） */
-async function autoRefreshQuotesSilent(){
-  if(quoteRefreshBusy)return;
-  quoteRefreshBusy=true;
-  try{
-    maybeRollAuWeeklyCompound();
-    const golds=D.products.filter(isCcbGold);
-    if(golds.length){
-      try{
-        const price=await fetchGoldPrice();
-        if(price>0){
-          golds.forEach(g=>{
-            if(price>0){
-              g.goldPrice=price;
-              g.goldUpdated=__goldQuoteMeta.quoteAt;
-            }
-          });
-          updateGoldChip();
-        }
-      }catch(e){}
-    }
-    /* 美股由 pollFinnhubQuotesOnce 统一更新（同一路径合并 Yahoo/Finnhub），此处不重复拉 */
-    const funds=D.products.filter(p=>p.type==='fund_cn'&&p.fundCode&&String(p.fundCode).trim()&&(p.fundCurrency||'CNY')==='CNY');
-    if(funds.length){
-      await Promise.all(funds.map(async f=>{
-        try{
-          applyFundNav(f,await fetchFundPrice(f.fundCode));
-        }catch(e){}
-      }));
-    }
-    save();
-    redrawAllAfterFullQuoteRefresh();
-    try{updateTdExpiryChip();}catch(e){}
-  }catch(e){console.error('autoRefreshQuotesSilent',e);}
-  finally{quoteRefreshBusy=false;}
-}
-
-let ccbGoldTimer=null;
 function startAutoQuoteRefresh(){
-  if(ccbGoldTimer)clearInterval(ccbGoldTimer);
-  ccbGoldTimer=setInterval(()=>refreshGoldChip(),60000);
-  setTimeout(()=>refreshGoldChip(),1000);
-  if(autoQuoteRefreshTimer)clearInterval(autoQuoteRefreshTimer);
-  autoQuoteRefreshTimer=setInterval(()=>autoRefreshQuotesSilent(),AUTO_QUOTE_REFRESH_MS);
-}
-const FX_AUTO_REFRESH_MS=30*60000;
-let fxAutoRefreshTimer=null;
-function startFxAutoRefresh(){
-  if(fxAutoRefreshTimer)clearInterval(fxAutoRefreshTimer);
-  fxAutoRefreshTimer=setInterval(async()=>{
-    try{
-      const fx=await fetchCNYRates();
-      if(applyFxRatesIfStable(fx,false)){
-        save();
-        scheduleOverviewLiveRefresh();
-        renderSidebar();
-      }
-    }catch(e){}
-  },FX_AUTO_REFRESH_MS);
+  setInterval(()=>{paintValuationTime();if(!document.hidden)requestFullValuation();},AUTO_QUOTE_REFRESH_MS);
+  if(!quoteRefreshBusy)requestFullValuation();
 }
 
 function refreshOVTotals(){
@@ -6527,7 +6527,7 @@ function saveFX(){
   if(!isNaN(ua)&&ua>0)D.fx.USDAUD=ua;
   // Preserve manually supplied rates for legacy currencies.
   D.fxMeta={source:'手动设置',updatedAt:new Date().toISOString()};
-  if(valuationBefore)D.lastValuationRefresh=explainValuationRefresh(valuationBefore);
+  if(valuationBefore)D.lastValuationRefresh={...explainValuationRefresh(valuationBefore),completedAt:D.lastValuationRefresh?.completedAt};
   save();renderSidebar();renderReverseRates();refreshValuationNotice();refreshOVTotals();
   const el=document.getElementById('fx-msg');
   el.innerHTML='<div class="alert alert-ok">✅ 已保存</div>';
@@ -7297,7 +7297,7 @@ function migrateGoldStrayFundFields(){
 }
 resetCashFlowForm();
 syncTdRateLimitedFromStorage();
-hydrateStocksFromCacheOnLoad();
+
 renderOverview();
 initIntelHeightObserver();
 renderSidebar();
@@ -7305,7 +7305,7 @@ updateGoldChip();
 refreshBtcPrice();
 startBtcAutoRefresh();
 startAutoQuoteRefresh();
-startFxAutoRefresh();
+
 initFinnhubUsLive();
 
 // Live reverse rate preview as user types
@@ -7446,7 +7446,7 @@ function clearPin(){
 <script src="tiger-import.js"></script>
 <script src="tiger-import-ui.js"></script>
 <script src="cloud-sync.js"></script>
-<script src="cloud-sync-ui.js"></script>
+<script src="cloud-sync-ui.js?v=20261220.1"></script>
 <script src="mobile-ui.js"></script>
 </body>
 </html>
